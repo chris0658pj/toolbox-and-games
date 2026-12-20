@@ -20,7 +20,7 @@ export const ZONE_MAP = Object.fromEntries(
   STORAGE_ZONES.map((z) => [z.value, z])
 );
 
-export const COMMON_UNITS = ['盒', '瓶', '支', '管', '包', 'mL', 'L', 'g', '片', '組'];
+export const COMMON_UNITS = ['盒', '箱', '包', '瓶', '支', '管', '張', '片', '組', 'mL', 'L', 'g'];
 
 export const LOG_TYPE_META = {
   use: { label: '領用', badgeClass: 'log-use' },

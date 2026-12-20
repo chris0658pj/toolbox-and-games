@@ -27,7 +27,6 @@ const ui = {
   lowOnly: false,
   logType: 'ALL',
   logSearch: '',
-  addingActor: false,
   activeCheckoutItemId: null,
   activeAdjustItemId: null,
   adjustMode: 'restock', // 'restock' | 'set'
@@ -85,6 +84,7 @@ const itemLocationDetail = document.getElementById('item-location-detail');
 const itemQtyWrap = document.getElementById('item-qty-wrap');
 const itemQtyInput = document.getElementById('item-qty');
 const itemUnitInput = document.getElementById('item-unit');
+const unitQuickRow = document.getElementById('unit-quick-row');
 const itemMinInput = document.getElementById('item-min');
 const itemStepInput = document.getElementById('item-step');
 const itemNoteInput = document.getElementById('item-note');
@@ -131,7 +131,24 @@ function initFormOptions() {
     const opt = document.createElement('option');
     opt.value = u;
     unitList.append(opt);
+
+    const chip = el('button', 'unit-chip', u);
+    chip.type = 'button';
+    chip.dataset.unitChip = u;
+    chip.addEventListener('click', () => {
+      itemUnitInput.value = u;
+      syncUnitChips();
+    });
+    unitQuickRow.append(chip);
   }
+  itemUnitInput.addEventListener('input', syncUnitChips);
+}
+
+function syncUnitChips() {
+  const current = itemUnitInput.value.trim();
+  unitQuickRow.querySelectorAll('[data-unit-chip]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.unitChip === current);
+  });
 }
 
 // Helpers
@@ -160,16 +177,6 @@ function formatDateStamp() {
   const d = new Date();
   const pad = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
-}
-
-function isSameLocalDay(iso) {
-  const d = new Date(iso);
-  const now = new Date();
-  return (
-    d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate()
-  );
 }
 
 function downloadBlob(content, filename, mimeType) {
@@ -318,40 +325,6 @@ function getAlertCount(items) {
 }
 
 // Shared UI components
-function buildKPIStrip(state) {
-  const totalCount = state.items.length;
-  const alertCount = getAlertCount(state.items);
-  const todayUses = state.logs.filter(
-    (l) => l.type === 'use' && isSameLocalDay(l.createdAt)
-  ).length;
-
-  const row = el('section', 'kpi-row');
-
-  const cTotal = el('div', 'kpi-card');
-  cTotal.append(el('span', 'kpi-label', '品項總數'), el('strong', 'kpi-value', totalCount));
-
-  const cAlert = el(
-    'button',
-    `kpi-card${alertCount > 0 ? ' is-warn' : ''}${ui.lowOnly ? ' is-active' : ''}`
-  );
-  cAlert.type = 'button';
-  cAlert.title = '點一下篩選警戒與缺貨品項';
-  cAlert.append(
-    el('span', 'kpi-label', ui.lowOnly ? '警戒／缺貨（篩選中）' : '警戒／缺貨'),
-    el('strong', 'kpi-value', alertCount)
-  );
-  cAlert.addEventListener('click', () => {
-    ui.lowOnly = !ui.lowOnly;
-    render();
-  });
-
-  const cToday = el('div', 'kpi-card');
-  cToday.append(el('span', 'kpi-label', '今日領用次數'), el('strong', 'kpi-value', todayUses));
-
-  row.append(cTotal, cAlert, cToday);
-  return row;
-}
-
 function buildFilterPanel(state) {
   const alertCount = getAlertCount(state.items);
   const panel = el('section', 'filter-panel');
@@ -380,7 +353,11 @@ function buildFilterPanel(state) {
   }
   searchRow.append(searchBox);
 
-  const lowBtn = el('button', `btn btn-soft btn-sm${ui.lowOnly ? ' is-active' : ''}`, `待補 (${alertCount})`);
+  const lowBtn = el(
+    'button',
+    `btn btn-soft btn-sm${alertCount > 0 ? ' has-alerts' : ''}${ui.lowOnly ? ' is-active' : ''}`,
+    `待補 (${alertCount})`
+  );
   lowBtn.type = 'button';
   lowBtn.addEventListener('click', () => {
     ui.lowOnly = !ui.lowOnly;
@@ -438,7 +415,7 @@ function buildFilterPanel(state) {
   return panel;
 }
 
-function buildActorBar(state) {
+function buildFrontActorBar(state) {
   const wrap = el('section');
   const bar = el('div', 'actor-bar');
   bar.append(el('span', 'actor-label', '領用人'));
@@ -456,46 +433,64 @@ function buildActorBar(state) {
     strip.append(chip);
   }
 
-  const addChip = el('button', 'chip chip-add', '＋人員');
-  addChip.type = 'button';
-  addChip.addEventListener('click', () => {
-    ui.addingActor = !ui.addingActor;
-    render();
-  });
-  strip.append(addChip);
-  bar.append(strip);
-  wrap.append(bar);
-
-  if (ui.addingActor) {
-    const form = el('form', 'inline-actor-form');
-    const inp = el('input');
-    inp.type = 'text';
-    inp.maxLength = 20;
-    inp.placeholder = '輸入人員名稱或簡稱（如：王小明）';
-    const saveBtn = el('button', 'btn btn-primary btn-sm', '加入並選取');
-    saveBtn.type = 'submit';
-    const cancelBtn = el('button', 'btn btn-soft btn-sm', '取消');
-    cancelBtn.type = 'button';
-    cancelBtn.addEventListener('click', () => {
-      ui.addingActor = false;
-      render();
-    });
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const res = store.addActor(inp.value);
-      if (!res.ok) {
-        showInfoToast(res.error);
-        return;
-      }
-      ui.addingActor = false;
-      showInfoToast(`已切換領用人：${res.actor}`);
-    });
-    form.append(inp, saveBtn, cancelBtn);
-    wrap.append(form);
-    setTimeout(() => inp.focus(), 0);
+  if (state.actors.length === 0) {
+    strip.append(el('span', 'actor-empty-hint', '（請於後台新增領用人）'));
   }
 
+  bar.append(strip);
+  wrap.append(bar);
   return wrap;
+}
+
+function buildAdminActorsCard(state) {
+  const card = el('section', 'admin-actors-card');
+  const head = el('div', 'admin-actors-head');
+  head.append(
+    el('span', 'admin-actors-title', '領用人員名單（前台僅供點選）'),
+    el('span', 'form-hint', `共 ${state.actors.length} 位`)
+  );
+  card.append(head);
+
+  const list = el('div', 'admin-actors-list');
+  if (state.actors.length === 0) {
+    list.append(el('span', 'actor-empty-hint', '尚未新增任何領用人，請於下方輸入新增。'));
+  } else {
+    for (const name of state.actors) {
+      const chip = el('span', 'actor-manage-chip');
+      chip.append(el('span', '', name));
+      const removeBtn = el('button', 'chip-remove', '✕');
+      removeBtn.type = 'button';
+      removeBtn.ariaLabel = `移除 ${name}`;
+      removeBtn.addEventListener('click', () => {
+        store.removeActor(name);
+        showInfoToast(`已移除領用人：${name}`);
+      });
+      chip.append(removeBtn);
+      list.append(chip);
+    }
+  }
+  card.append(list);
+
+  const form = el('form', 'inline-actor-form');
+  const inp = el('input');
+  inp.type = 'text';
+  inp.maxLength = 20;
+  inp.placeholder = '輸入人員名稱或簡稱（如：王小明）';
+  const addBtn = el('button', 'btn btn-admin btn-sm', '＋新增');
+  addBtn.type = 'submit';
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const res = store.addActor(inp.value);
+    if (!res.ok) {
+      showInfoToast(res.error);
+      return;
+    }
+    inp.value = '';
+    showInfoToast(`已新增領用人：${res.actor}`);
+  });
+  form.append(inp, addBtn);
+  card.append(form);
+  return card;
 }
 
 function buildItemCardHeader(item) {
@@ -787,8 +782,7 @@ function render() {
   appRoot.textContent = '';
 
   if (ui.mode === 'front') {
-    appRoot.append(buildKPIStrip(state));
-    appRoot.append(buildActorBar(state));
+    appRoot.append(buildFrontActorBar(state));
     appRoot.append(buildFilterPanel(state));
     const listHost = el('section');
     listHost.id = 'dynamic-list-host';
@@ -801,8 +795,8 @@ function render() {
     if (state.isSampleData) {
       appRoot.append(buildSampleBanner());
     }
-    appRoot.append(buildKPIStrip(state));
     appRoot.append(buildAdminActionBar(state));
+    appRoot.append(buildAdminActorsCard(state));
     appRoot.append(buildFilterPanel(state));
     const listHost = el('section');
     listHost.id = 'dynamic-list-host';
@@ -869,7 +863,21 @@ function openCheckoutModal(item) {
   checkoutItemName.textContent = item.name;
   checkoutItemStock.textContent = `現有 ${formatQty(item.quantity)} ${item.unit}`;
   checkoutAmount.value = String(item.quickStep);
-  checkoutActor.value = state.activeActor;
+
+  // Populate actor dropdown from admin-managed list only
+  checkoutActor.textContent = '';
+  const anonOpt = document.createElement('option');
+  anonOpt.value = '';
+  anonOpt.textContent = '不署名';
+  checkoutActor.append(anonOpt);
+  for (const name of state.actors) {
+    const opt = document.createElement('option');
+    opt.value = name;
+    opt.textContent = name;
+    checkoutActor.append(opt);
+  }
+  checkoutActor.value = state.actors.includes(state.activeActor) ? state.activeActor : '';
+
   checkoutNote.value = '';
   checkoutError.hidden = true;
   openDialog(checkoutDialog);
@@ -953,6 +961,7 @@ function openItemModal(item) {
     itemNoteInput.value = '';
   }
 
+  syncUnitChips();
   openDialog(itemDialog);
 }
 
@@ -1018,9 +1027,6 @@ checkoutForm.addEventListener('submit', (e) => {
     return;
   }
   const actorVal = checkoutActor.value.trim();
-  if (actorVal) {
-    store.addActor(actorVal);
-  }
   const res = store.useItem(ui.activeCheckoutItemId, amount, {
     actor: actorVal,
     note: checkoutNote.value.trim(),
