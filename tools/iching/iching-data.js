@@ -210,45 +210,20 @@ export function computeReading(lineValues) {
   };
 }
 
-export function buildAIPrompt(reading, question = '', timestamp = new Date()) {
-  const { primary, relating, nuclear, lines, movingIndices, movingRule } = reading;
-  const qText = question && question.trim() ? question.trim() : '近期整體運勢與方向指引';
-  const timeText = new Date(timestamp).toLocaleString('zh-TW', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-
-  const lineSummary = lines
-    .map((l) => `${l.label}（${l.typeLabel}）`)
-    .join('、');
-
+export function buildAIPrompt(reading, question = '') {
+  const { primary, relating, lines, movingIndices } = reading;
+  const qText = question && question.trim() ? question.trim() : '近期運勢與方向';
   const movingText =
     movingIndices.length > 0
       ? movingIndices.map((i) => lines[i].label).join('、')
-      : '無動爻（靜卦）';
+      : '';
 
-  const relText = relating
-    ? `第 ${relating.number} 卦・${relating.fullName}（卦辭：${relating.judgement}）`
-    : '無（靜卦）';
+  const guaLine = relating
+    ? `本卦：${primary.fullName}｜變卦：${relating.fullName}｜動爻：${movingText}`
+    : `本卦：${primary.fullName}（靜卦，無動爻）`;
 
   return [
-    '請擔任精通《易經》與傳統金錢卦的解卦顧問，以溫和務實、白話易懂的繁體中文（台灣用語）替我解讀以下卦象：',
-    '',
-    `【所問之事】${qText}`,
-    `【起卦時間】${timeText}`,
-    `【本卦】第 ${primary.number} 卦・${primary.fullName}（${TRIGRAMS[primary.upper].nature}上${TRIGRAMS[primary.lower].nature}下｜卦辭：${primary.judgement}）`,
-    `【互卦】第 ${nuclear.number} 卦・${nuclear.fullName}`,
-    `【變卦】${relText}`,
-    `【六爻（初→上）】${lineSummary}`,
-    `【動爻】${movingText}`,
-    `【斷卦重點】${movingRule}`,
-    '',
-    '請依以下結構回覆我：',
-    '1. 白話現況剖析：結合我的問題與本卦／互卦說明目前局勢。',
-    '2. 動爻與變卦提醒：若有動爻，說明轉折關鍵與後續發展。',
-    '3. 具體行動建議：給我 2～3 個踏實可執行的建議與留意事項。',
+    `金錢卦問「${qText}」，得：${guaLine}。`,
+    '不用重複解釋卦名、卦辭或基本卦象，請直接針對我的問題，用 3～5 句白話說重點與建議。',
   ].join('\n');
 }

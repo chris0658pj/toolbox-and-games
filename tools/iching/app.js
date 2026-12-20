@@ -477,7 +477,7 @@ function buildAIActionsBlock(reading, question, castTime) {
     el(
       'p',
       'ic-subtext',
-      '已為你整理好本卦、互卦、變卦、動爻與朱熹斷卦重點。點擊下方按鈕即可帶著完整卦象交給 AI 細解。'
+      '已整理成精簡解卦提示詞，讓 AI 不重複基本卦象，直接針對你的問題給白話重點與建議。'
     )
   );
 
@@ -565,7 +565,8 @@ function buildAIActionsBlock(reading, question, castTime) {
   aiBox.append(btnRow, noteEl);
 
   const details = el('details', 'ic-prompt-details');
-  details.append(el('summary', '', '查看傳給 AI 的完整卦象提示詞'));
+  details.open = true;
+  details.append(el('summary', '', '即將傳給 AI 的提示詞'));
   details.append(el('pre', 'ic-prompt-preview', prompt));
   aiBox.append(details);
 
