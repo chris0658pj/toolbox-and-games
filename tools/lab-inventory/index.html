@@ -40,10 +40,18 @@
         </div>
 
         <div class="header-actions">
-          <span class="status-pill" id="status-pill" data-state="checking">
+          <span class="status-pill" id="status-pill" data-state="checking" title="離線狀態">
             <span class="status-dot" aria-hidden="true"></span>
-            <span id="status-text">連線預覽</span>
+            <span class="status-label" id="status-text">連線預覽</span>
           </span>
+          <button
+            class="icon-btn icon-btn-logs"
+            id="logs-btn"
+            type="button"
+            aria-label="查看異動流水帳"
+          >
+            📋 流水帳
+          </button>
           <button
             class="icon-btn"
             id="backup-btn"
@@ -74,15 +82,6 @@
         >
           ⚙️ 後台・管理
           <span class="tab-badge" id="alert-tab-badge" hidden>0</span>
-        </button>
-        <button
-          class="mode-tab"
-          type="button"
-          role="tab"
-          data-mode-tab="logs"
-          aria-selected="false"
-        >
-          📋 流水帳
         </button>
       </nav>
 
@@ -127,8 +126,8 @@
             </div>
           </label>
           <label class="field">
-            <span>領用人員（選填）</span>
-            <select id="checkout-actor"></select>
+            <span>使用人 *</span>
+            <select id="checkout-actor" required></select>
           </label>
           <label class="field">
             <span>備註（選填）</span>
@@ -177,6 +176,10 @@
           </div>
           <p class="hint-line" id="adjust-preview"></p>
 
+          <label class="field">
+            <span>操作人員 *</span>
+            <select id="adjust-actor" required></select>
+          </label>
           <label class="field">
             <span>備註（選填）</span>
             <input id="adjust-note" type="text" maxlength="80" placeholder="例如：廠商到貨、月底實盤" />

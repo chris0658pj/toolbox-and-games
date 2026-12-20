@@ -170,7 +170,7 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 9px;
+  padding: 5px 8px;
   border-radius: 999px;
   font-size: 0.72rem;
   font-weight: 600;
@@ -178,6 +178,16 @@ textarea {
   color: var(--ink-muted);
   border: 1px solid var(--border);
   white-space: nowrap;
+}
+
+.status-label {
+  display: none;
+}
+
+@media (min-width: 480px) {
+  .status-label {
+    display: inline;
+  }
 }
 
 .status-dot {
@@ -199,16 +209,30 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 34px;
-  padding: 5px 10px;
+  min-height: 32px;
+  padding: 4px 9px;
   border-radius: 999px;
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--ink);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+}
+
+.icon-btn-logs {
+  border-color: var(--border);
+  background: #f8fafc;
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+  padding: 4px 8px;
+}
+
+.icon-btn-logs.is-active {
+  border-color: #334155;
+  background: #334155;
+  color: #ffffff;
 }
 
 .icon-btn:active {
@@ -228,7 +252,7 @@ textarea {
 /* Mode tabs */
 .mode-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
   padding: 4px;
   background: #e2e8f0;
@@ -321,14 +345,30 @@ textarea {
 .actor-manage-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 6px 3px 10px;
+  gap: 2px;
+  padding: 2px 4px 2px 2px;
   border-radius: 999px;
   border: 1px solid #c7d2fe;
   background: #eef2ff;
   color: #312e81;
   font-size: 0.8rem;
   font-weight: 600;
+}
+
+.actor-manage-chip.is-active {
+  background: var(--admin);
+  border-color: var(--admin);
+  color: #ffffff;
+}
+
+.actor-select-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 3px 6px 3px 8px;
+  cursor: pointer;
+  border-radius: 999px;
 }
 
 .chip-remove {
@@ -340,14 +380,16 @@ textarea {
   border: none;
   border-radius: 50%;
   background: transparent;
-  color: #4338ca;
+  color: inherit;
+  opacity: 0.78;
   font-size: 0.72rem;
   font-weight: 700;
   cursor: pointer;
 }
 
 .chip-remove:hover {
-  background: #c7d2fe;
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.25);
 }
 
 .actor-empty-hint {

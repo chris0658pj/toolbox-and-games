@@ -35,7 +35,7 @@ function normalizeState(raw) {
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
     isSampleData: Boolean(raw.isSampleData),
     actors,
-    activeActor: actors.includes(activeActor) ? activeActor : '',
+    activeActor: actors.includes(activeActor) ? activeActor : (actors[0] || ''),
     items,
     deletedItems,
     logs,
@@ -195,6 +195,9 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
       const item = findItem(itemId);
       if (!item) return { ok: false, error: '找不到該品項' };
 
+      const resolvedActor = String(actor || state.activeActor || '').trim();
+      if (!resolvedActor) return { ok: false, error: '請先至後台新增並選擇使用人' };
+
       const reqAmount = roundQty(amount);
       if (reqAmount <= 0) return { ok: false, error: '領用數量必須大於 0' };
 
@@ -216,7 +219,7 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
         delta: actualDelta,
         beforeQty,
         afterQty,
-        actor,
+        actor: resolvedActor,
         note,
       });
 
@@ -247,6 +250,9 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
       const item = findItem(itemId);
       if (!item) return { ok: false, error: '找不到該品項' };
 
+      const resolvedActor = String(actor || state.activeActor || '').trim();
+      if (!resolvedActor) return { ok: false, error: '請先至後台新增並選擇人員' };
+
       const addAmount = roundQty(amount);
       if (addAmount <= 0) return { ok: false, error: '補貨數量必須大於 0' };
 
@@ -264,7 +270,7 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
         delta: addAmount,
         beforeQty,
         afterQty,
-        actor,
+        actor: resolvedActor,
         note,
       });
 
@@ -275,6 +281,9 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
     adjustItemQuantity(itemId, targetQty, { actor = '', note = '' } = {}) {
       const item = findItem(itemId);
       if (!item) return { ok: false, error: '找不到該品項' };
+
+      const resolvedActor = String(actor || state.activeActor || '').trim();
+      if (!resolvedActor) return { ok: false, error: '請先至後台新增並選擇人員' };
 
       const nextQty = Math.max(0, roundQty(targetQty));
       const beforeQty = roundQty(item.quantity);
@@ -293,7 +302,7 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
         delta,
         beforeQty,
         afterQty: nextQty,
-        actor,
+        actor: resolvedActor,
         note,
       });
 
@@ -418,7 +427,7 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
     removeActor(name) {
       const clean = String(name || '').trim();
       state.actors = state.actors.filter((a) => a !== clean);
-      if (state.activeActor === clean) state.activeActor = '';
+      if (state.activeActor === clean) state.activeActor = state.actors[0] || '';
       commit();
     },
 
@@ -535,7 +544,7 @@ export function buildLogsCSV(logs) {
       log.unit,
       formatQty(log.beforeQty),
       formatQty(log.afterQty),
-      log.actor || '未署名',
+      log.actor || '—',
       log.note,
     ];
   });

@@ -21,6 +21,7 @@ const store = createInventoryStore();
 
 const ui = {
   mode: 'front', // 'front' | 'admin' | 'logs'
+  lastMainMode: 'front',
   search: '',
   category: 'ALL',
   zone: 'ALL',
@@ -42,6 +43,7 @@ const modeSubtitle = document.getElementById('mode-subtitle');
 const themeColorMeta = document.getElementById('theme-color-meta');
 const statusPill = document.getElementById('status-pill');
 const statusText = document.getElementById('status-text');
+const logsBtn = document.getElementById('logs-btn');
 const backupBtn = document.getElementById('backup-btn');
 const alertTabBadge = document.getElementById('alert-tab-badge');
 const appRoot = document.getElementById('lab-app');
@@ -71,6 +73,7 @@ const adjustAmountLabel = document.getElementById('adjust-amount-label');
 const adjustAmount = document.getElementById('adjust-amount');
 const adjustQuickRow = document.getElementById('adjust-quick-row');
 const adjustPreview = document.getElementById('adjust-preview');
+const adjustActor = document.getElementById('adjust-actor');
 const adjustNote = document.getElementById('adjust-note');
 const adjustError = document.getElementById('adjust-error');
 
@@ -274,6 +277,9 @@ const MODE_META = {
 };
 
 function setMode(nextMode) {
+  if (nextMode === 'front' || nextMode === 'admin') {
+    ui.lastMainMode = nextMode;
+  }
   ui.mode = nextMode;
   document.body.dataset.mode = nextMode;
   const meta = MODE_META[nextMode] || MODE_META.front;
@@ -285,6 +291,7 @@ function setMode(nextMode) {
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-selected', String(active));
   });
+  logsBtn.classList.toggle('is-active', nextMode === 'logs');
 
   render();
 }
@@ -415,26 +422,43 @@ function buildFilterPanel(state) {
   return panel;
 }
 
+function populateRequiredActorSelect(selectEl, state) {
+  selectEl.textContent = '';
+  if (state.actors.length === 0) {
+    const emptyOpt = document.createElement('option');
+    emptyOpt.value = '';
+    emptyOpt.textContent = '請先於後台新增人員';
+    emptyOpt.disabled = true;
+    emptyOpt.selected = true;
+    selectEl.append(emptyOpt);
+    return;
+  }
+  for (const name of state.actors) {
+    const opt = document.createElement('option');
+    opt.value = name;
+    opt.textContent = name;
+    selectEl.append(opt);
+  }
+  selectEl.value = state.actors.includes(state.activeActor)
+    ? state.activeActor
+    : state.actors[0];
+}
+
 function buildFrontActorBar(state) {
   const wrap = el('section');
   const bar = el('div', 'actor-bar');
-  bar.append(el('span', 'actor-label', '領用人'));
+  bar.append(el('span', 'actor-label', '使用人'));
 
   const strip = el('div', 'chip-strip');
-  const anonChip = el('button', `chip${state.activeActor === '' ? ' is-active' : ''}`, '不署名');
-  anonChip.type = 'button';
-  anonChip.addEventListener('click', () => store.setActiveActor(''));
-  strip.append(anonChip);
-
-  for (const name of state.actors) {
-    const chip = el('button', `chip${state.activeActor === name ? ' is-active' : ''}`, name);
-    chip.type = 'button';
-    chip.addEventListener('click', () => store.setActiveActor(name));
-    strip.append(chip);
-  }
-
   if (state.actors.length === 0) {
-    strip.append(el('span', 'actor-empty-hint', '（請於後台新增領用人）'));
+    strip.append(el('span', 'actor-empty-hint', '請先於後台新增使用人'));
+  } else {
+    for (const name of state.actors) {
+      const chip = el('button', `chip${state.activeActor === name ? ' is-active' : ''}`, name);
+      chip.type = 'button';
+      chip.addEventListener('click', () => store.setActiveActor(name));
+      strip.append(chip);
+    }
   }
 
   bar.append(strip);
@@ -446,26 +470,29 @@ function buildAdminActorsCard(state) {
   const card = el('section', 'admin-actors-card');
   const head = el('div', 'admin-actors-head');
   head.append(
-    el('span', 'admin-actors-title', '領用人員名單（前台僅供點選）'),
+    el('span', 'admin-actors-title', '人員名單（點名字切換目前操作人）'),
     el('span', 'form-hint', `共 ${state.actors.length} 位`)
   );
   card.append(head);
 
   const list = el('div', 'admin-actors-list');
   if (state.actors.length === 0) {
-    list.append(el('span', 'actor-empty-hint', '尚未新增任何領用人，請於下方輸入新增。'));
+    list.append(el('span', 'actor-empty-hint', '尚未新增人員，請於下方輸入新增。'));
   } else {
     for (const name of state.actors) {
-      const chip = el('span', 'actor-manage-chip');
-      chip.append(el('span', '', name));
+      const isActive = state.activeActor === name;
+      const chip = el('span', `actor-manage-chip${isActive ? ' is-active' : ''}`);
+      const selectBtn = el('button', 'actor-select-btn', name);
+      selectBtn.type = 'button';
+      selectBtn.addEventListener('click', () => store.setActiveActor(name));
       const removeBtn = el('button', 'chip-remove', '✕');
       removeBtn.type = 'button';
       removeBtn.ariaLabel = `移除 ${name}`;
       removeBtn.addEventListener('click', () => {
         store.removeActor(name);
-        showInfoToast(`已移除領用人：${name}`);
+        showInfoToast(`已移除人員：${name}`);
       });
-      chip.append(removeBtn);
+      chip.append(selectBtn, removeBtn);
       list.append(chip);
     }
   }
@@ -486,7 +513,7 @@ function buildAdminActorsCard(state) {
       return;
     }
     inp.value = '';
-    showInfoToast(`已新增領用人：${res.actor}`);
+    showInfoToast(`已新增並切換操作人：${res.actor}`);
   });
   form.append(inp, addBtn);
   card.append(form);
@@ -588,15 +615,29 @@ function buildAdminCard(item) {
   const plus1 = el('button', 'btn btn-soft', '+1');
   plus1.type = 'button';
   plus1.addEventListener('click', () => {
-    const res = store.restockItem(item.id, 1, { note: '後台快速補貨' });
-    if (res.ok) showUndoToast(`${item.name} 已補貨 +1 ${item.unit}`, res.log.id);
+    const res = store.restockItem(item.id, 1, {
+      actor: store.getState().activeActor,
+      note: '後台快速補貨',
+    });
+    if (!res.ok) {
+      showInfoToast(res.error);
+      return;
+    }
+    showUndoToast(`${item.name} 已補貨 +1 ${item.unit}`, res.log.id);
   });
 
   const plus5 = el('button', 'btn btn-soft', '+5');
   plus5.type = 'button';
   plus5.addEventListener('click', () => {
-    const res = store.restockItem(item.id, 5, { note: '後台快速補貨' });
-    if (res.ok) showUndoToast(`${item.name} 已補貨 +5 ${item.unit}`, res.log.id);
+    const res = store.restockItem(item.id, 5, {
+      actor: store.getState().activeActor,
+      note: '後台快速補貨',
+    });
+    if (!res.ok) {
+      showInfoToast(res.error);
+      return;
+    }
+    showUndoToast(`${item.name} 已補貨 +5 ${item.unit}`, res.log.id);
   });
 
   const adjustBtn = el('button', 'btn btn-admin', '補貨／盤點');
@@ -746,7 +787,7 @@ function renderLogsList(container, state) {
         el('span', '', `${formatQty(log.beforeQty)} → ${formatQty(log.afterQty)} ${log.unit}`)
       );
     }
-    detail.append(el('span', '', `人員：${log.actor || '未署名'}`));
+    detail.append(el('span', '', `人員：${log.actor || '—'}`));
     if (log.note) {
       detail.append(el('span', '', `備註：${log.note}`));
     }
@@ -805,16 +846,23 @@ function render() {
     return;
   }
 
-  // Logs tab
+  // Logs view (opened from compact corner button)
   const bar = el('div', 'action-bar');
-  const exportBtn = el('button', 'btn btn-soft', '📄 匯出流水帳 CSV');
+  const backBtn = el(
+    'button',
+    'btn btn-soft btn-sm',
+    ui.lastMainMode === 'admin' ? '← 返回後台' : '← 返回前台'
+  );
+  backBtn.type = 'button';
+  backBtn.addEventListener('click', () => setMode(ui.lastMainMode));
+  const exportBtn = el('button', 'btn btn-soft btn-sm', '📄 匯出流水帳 CSV');
   exportBtn.type = 'button';
   exportBtn.addEventListener('click', () => {
     const csv = buildLogsCSV(state.logs);
     downloadBlob(csv, `lab-inventory-logs-${formatDateStamp()}.csv`, 'text/csv;charset=utf-8;');
     showInfoToast('已下載異動流水帳 CSV（Excel 可直接開啟）');
   });
-  bar.append(exportBtn, el('span', 'form-hint', `共 ${state.logs.length} 筆紀錄（本機保留最新 500 筆）`));
+  bar.append(backBtn, exportBtn, el('span', 'form-hint', `共 ${state.logs.length} 筆（保留最新 500 筆）`));
   appRoot.append(bar);
 
   const filterPanel = el('section', 'filter-panel');
@@ -864,19 +912,8 @@ function openCheckoutModal(item) {
   checkoutItemStock.textContent = `現有 ${formatQty(item.quantity)} ${item.unit}`;
   checkoutAmount.value = String(item.quickStep);
 
-  // Populate actor dropdown from admin-managed list only
-  checkoutActor.textContent = '';
-  const anonOpt = document.createElement('option');
-  anonOpt.value = '';
-  anonOpt.textContent = '不署名';
-  checkoutActor.append(anonOpt);
-  for (const name of state.actors) {
-    const opt = document.createElement('option');
-    opt.value = name;
-    opt.textContent = name;
-    checkoutActor.append(opt);
-  }
-  checkoutActor.value = state.actors.includes(state.activeActor) ? state.activeActor : '';
+  // Populate required actor dropdown from admin-managed list only
+  populateRequiredActorSelect(checkoutActor, state);
 
   checkoutNote.value = '';
   checkoutError.hidden = true;
@@ -920,10 +957,12 @@ function syncAdjustModeUI() {
 }
 
 function openAdjustModal(item) {
+  const state = store.getState();
   ui.activeAdjustItemId = item.id;
   ui.adjustMode = 'restock';
   adjustItemName.textContent = item.name;
   adjustItemStock.textContent = `現有 ${formatQty(item.quantity)} ${item.unit}`;
+  populateRequiredActorSelect(adjustActor, state);
   adjustNote.value = '';
   adjustError.hidden = true;
   syncAdjustModeUI();
@@ -968,6 +1007,10 @@ function openItemModal(item) {
 // Event bindings
 document.querySelectorAll('[data-mode-tab]').forEach((btn) => {
   btn.addEventListener('click', () => setMode(btn.dataset.modeTab));
+});
+
+logsBtn.addEventListener('click', () => {
+  setMode(ui.mode === 'logs' ? ui.lastMainMode : 'logs');
 });
 
 document.querySelectorAll('[data-close-dialog]').forEach((btn) => {
@@ -1027,6 +1070,12 @@ checkoutForm.addEventListener('submit', (e) => {
     return;
   }
   const actorVal = checkoutActor.value.trim();
+  if (!actorVal) {
+    checkoutError.textContent = '請先至後台新增並選擇使用人';
+    checkoutError.hidden = false;
+    return;
+  }
+  store.setActiveActor(actorVal);
   const res = store.useItem(ui.activeCheckoutItemId, amount, {
     actor: actorVal,
     note: checkoutNote.value.trim(),
@@ -1045,14 +1094,21 @@ checkoutForm.addEventListener('submit', (e) => {
 
 adjustForm.addEventListener('submit', (e) => {
   e.preventDefault();
+  const actorVal = adjustActor.value.trim();
+  if (!actorVal) {
+    adjustError.textContent = '請先至後台新增並選擇操作人員';
+    adjustError.hidden = false;
+    return;
+  }
+  store.setActiveActor(actorVal);
   const amount = roundQty(adjustAmount.value);
   const note = adjustNote.value.trim();
 
   let res;
   if (ui.adjustMode === 'restock') {
-    res = store.restockItem(ui.activeAdjustItemId, amount, { note });
+    res = store.restockItem(ui.activeAdjustItemId, amount, { actor: actorVal, note });
   } else {
-    res = store.adjustItemQuantity(ui.activeAdjustItemId, amount, { note });
+    res = store.adjustItemQuantity(ui.activeAdjustItemId, amount, { actor: actorVal, note });
   }
 
   if (!res.ok) {
