@@ -91,9 +91,8 @@ const itemZoneSelect = document.getElementById('item-zone');
 const itemLocationDetail = document.getElementById('item-location-detail');
 const itemQtyLabel = document.getElementById('item-qty-label');
 const itemQtyInput = document.getElementById('item-qty');
-const itemUnitInput = document.getElementById('item-unit');
+const itemUnitSelect = document.getElementById('item-unit');
 const itemActorSelect = document.getElementById('item-actor');
-const unitQuickRow = document.getElementById('unit-quick-row');
 const itemMinInput = document.getElementById('item-min');
 const itemStepInput = document.getElementById('item-step');
 const itemNoteInput = document.getElementById('item-note');
@@ -173,35 +172,23 @@ function populateFormOptions() {
   }
   if (prevZone && STORAGE_ZONES.some((z) => z.value === prevZone)) itemZoneSelect.value = prevZone;
 
-  const unitList = document.getElementById('unit-options');
-  unitList.textContent = '';
-  unitQuickRow.textContent = '';
+  const prevUnit = itemUnitSelect.value;
+  itemUnitSelect.textContent = '';
   for (const u of COMMON_UNITS) {
-    const displayUnit = tUnit(ui.lang, u);
     const opt = document.createElement('option');
-    opt.value = displayUnit;
-    unitList.append(opt);
-
-    const chip = el('button', 'unit-chip', displayUnit);
-    chip.type = 'button';
-    chip.dataset.unitChip = u;
-    chip.dataset.unitDisplay = displayUnit;
-    chip.addEventListener('click', () => {
-      itemUnitInput.value = displayUnit;
-      syncUnitChips();
-    });
-    unitQuickRow.append(chip);
+    opt.value = u;
+    opt.textContent = tUnit(ui.lang, u);
+    itemUnitSelect.append(opt);
   }
-  syncUnitChips();
-}
-
-function syncUnitChips() {
-  const current = itemUnitInput.value.trim();
-  unitQuickRow.querySelectorAll('[data-unit-chip]').forEach((btn) => {
-    const match =
-      btn.dataset.unitChip === current || btn.dataset.unitDisplay === current;
-    btn.classList.toggle('is-active', match);
-  });
+  if (prevUnit) {
+    if (!COMMON_UNITS.includes(prevUnit)) {
+      const customOpt = document.createElement('option');
+      customOpt.value = prevUnit;
+      customOpt.textContent = tUnit(ui.lang, prevUnit);
+      itemUnitSelect.append(customOpt);
+    }
+    itemUnitSelect.value = prevUnit;
+  }
 }
 
 function applyStaticTranslations() {
@@ -1149,7 +1136,22 @@ function openItemModal(item) {
       : '其他';
     itemLocationDetail.value = item.storageDetail;
     itemQtyInput.value = String(item.quantity);
-    itemUnitInput.value = item.unit;
+    if (!COMMON_UNITS.includes(item.unit)) {
+      const matchedCanonical = COMMON_UNITS.find(
+        (u) => ['zh-TW', 'en', 'vi', 'id'].some((lng) => tUnit(lng, u) === item.unit)
+      );
+      if (matchedCanonical) {
+        itemUnitSelect.value = matchedCanonical;
+      } else {
+        const legacyOpt = document.createElement('option');
+        legacyOpt.value = item.unit;
+        legacyOpt.textContent = item.unit;
+        itemUnitSelect.append(legacyOpt);
+        itemUnitSelect.value = item.unit;
+      }
+    } else {
+      itemUnitSelect.value = item.unit;
+    }
     itemMinInput.value = String(item.minStock);
     itemStepInput.value = String(item.quickStep);
     itemNoteInput.value = item.note;
@@ -1161,13 +1163,12 @@ function openItemModal(item) {
     itemZoneSelect.value = '室溫櫃';
     itemLocationDetail.value = '';
     itemQtyInput.value = '1';
-    itemUnitInput.value = tUnit(ui.lang, '盒');
+    itemUnitSelect.value = '盒';
     itemMinInput.value = '2';
     itemStepInput.value = '1';
     itemNoteInput.value = '';
   }
 
-  syncUnitChips();
   openDialog(itemDialog);
 }
 
@@ -1204,8 +1205,6 @@ document.querySelectorAll('[data-step-target]').forEach((btn) => {
     input.value = String(next);
   });
 });
-
-itemUnitInput.addEventListener('input', syncUnitChips);
 
 undoToastBtn.addEventListener('click', () => {
   if (!ui.undoLogId) return;
@@ -1264,7 +1263,7 @@ itemForm.addEventListener('submit', (e) => {
     category: itemCategorySelect.value,
     storageZone: itemZoneSelect.value,
     storageDetail: itemLocationDetail.value.trim(),
-    unit: itemUnitInput.value.trim() || tUnit(ui.lang, '個'),
+    unit: itemUnitSelect.value || '盒',
     minStock: roundQty(itemMinInput.value),
     quickStep: roundQty(itemStepInput.value) || 1,
     note: itemNoteInput.value.trim(),

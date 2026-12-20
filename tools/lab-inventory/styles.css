@@ -403,31 +403,6 @@ textarea {
   flex-shrink: 0;
 }
 
-.unit-quick-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: -4px;
-}
-
-.unit-chip {
-  min-height: 28px;
-  padding: 2px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--border-strong);
-  background: var(--surface-alt);
-  color: var(--ink-muted);
-  font-size: 0.78rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.unit-chip.is-active {
-  background: var(--admin);
-  border-color: var(--admin);
-  color: #ffffff;
-}
-
 /* Sample Banner */
 .sample-banner {
   display: flex;
