@@ -176,20 +176,64 @@ function hexagramToLines(hex) {
   }));
 }
 
-async function copyText(text) {
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    await navigator.clipboard.writeText(text);
-    return true;
-  }
+function copyTextSync(text) {
   const ta = document.createElement('textarea');
   ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.contentEditable = 'true';
+  ta.readOnly = true;
   ta.style.position = 'fixed';
+  ta.style.top = '-9999px';
+  ta.style.left = '-9999px';
+  ta.style.fontSize = '16px';
   ta.style.opacity = '0';
   document.body.appendChild(ta);
-  ta.select();
-  const ok = document.execCommand('copy');
-  ta.remove();
+
+  let ok = false;
+  try {
+    ta.focus({ preventScroll: true });
+    const range = document.createRange();
+    range.selectNodeContents(ta);
+    const selection = window.getSelection();
+    if (selection) {
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+    ta.setSelectionRange(0, text.length);
+    ok = Boolean(document.execCommand('copy'));
+  } catch {
+    ok = false;
+  } finally {
+    ta.remove();
+  }
   return ok;
+}
+
+async function copyText(text) {
+  if (copyTextSync(text)) return true;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+function selectElementText(node) {
+  try {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = window.getSelection();
+    if (selection) {
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+  } catch {
+    // ignore selection errors
+  }
 }
 
 const savedPrefs = storage.getItem('prefs', {}) || {};
@@ -483,35 +527,61 @@ function buildAIActionsBlock(reading, question, castTime) {
 
   const btnRow = el('div', 'ic-actions');
   const noteEl = el('p', 'ic-feedback');
+  const promptPre = el('pre', 'ic-prompt-preview', prompt);
+
+  function showGeminiLink(prefixText, isWarn = false) {
+    noteEl.dataset.warn = String(isWarn);
+    noteEl.textContent = prefixText;
+    const link = el('a', '', ' 點此開啟 Gemini ↗');
+    link.href = 'https://gemini.google.com/app';
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.style.color = 'var(--gold-bright)';
+    link.style.textDecoration = 'underline';
+    noteEl.append(link);
+  }
 
   // ChatGPT deep-link (supports ?q=)
   const gptBtn = el('button', 'ic-btn ic-btn-primary', '🤖 前往 ChatGPT 解卦');
   gptBtn.type = 'button';
-  gptBtn.addEventListener('click', async () => {
-    try {
-      await copyText(prompt);
-    } catch {
-      // still open ChatGPT
-    }
+  gptBtn.addEventListener('click', () => {
+    const copied = copyTextSync(prompt);
     const url = `https://chatgpt.com/?q=${encodeURIComponent(prompt)}`;
     window.open(url, '_blank', 'noopener,noreferrer');
     noteEl.dataset.warn = 'false';
-    noteEl.textContent = '已開啟 ChatGPT 並預填（同時複製）解卦提示詞。';
+    noteEl.textContent = copied
+      ? '已開啟 ChatGPT 並預填（同時複製）解卦提示詞。'
+      : '已開啟 ChatGPT 並預填解卦提示詞。';
   });
 
-  // Gemini handoff (copy + open app)
+  // Gemini handoff (sync copy first, async fallback, never jump empty-handed)
   const geminiBtn = el('button', 'ic-btn', '✨ 複製並前往 Gemini');
   geminiBtn.type = 'button';
   geminiBtn.addEventListener('click', async () => {
-    try {
-      await copyText(prompt);
+    if (copyTextSync(prompt)) {
       noteEl.dataset.warn = 'false';
-      noteEl.textContent = '已複製完整解卦提示詞，打開 Gemini 貼上送出即可！';
-    } catch {
-      noteEl.dataset.warn = 'true';
-      noteEl.textContent = '無法自動複製，請展開下方提示詞手動複製。';
+      noteEl.textContent = '已複製解卦提示詞，進入 Gemini 後貼上送出即可！';
+      window.open('https://gemini.google.com/app', '_blank', 'noopener,noreferrer');
+      return;
     }
-    window.open('https://gemini.google.com/app', '_blank', 'noopener,noreferrer');
+
+    let copiedAsync = false;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText(prompt);
+        copiedAsync = true;
+      } catch {
+        copiedAsync = false;
+      }
+    }
+
+    if (copiedAsync) {
+      showGeminiLink('已複製解卦提示詞！');
+      window.open('https://gemini.google.com/app', '_blank', 'noopener,noreferrer');
+    } else {
+      selectElementText(promptPre);
+      showGeminiLink('無法自動複製，已幫你選取下方提示詞，請複製後再開啟 Gemini。', true);
+    }
   });
 
   // iOS Share Sheet / Shortcuts (for Apple Intelligence)
@@ -525,25 +595,21 @@ function buildAIActionsBlock(reading, question, castTime) {
         noteEl.textContent = '已開啟系統分享選單，可傳送給 iOS 捷徑（Apple Intelligence）或其他 App。';
       } catch (err) {
         if (err && err.name !== 'AbortError') {
-          try {
-            await copyText(prompt);
-            noteEl.dataset.warn = 'false';
-            noteEl.textContent = '已改為複製提示詞至剪貼簿。';
-          } catch {
-            noteEl.dataset.warn = 'true';
-            noteEl.textContent = '請展開下方提示詞手動複製。';
-          }
+          const ok = await copyText(prompt);
+          noteEl.dataset.warn = String(!ok);
+          noteEl.textContent = ok
+            ? '已改為複製提示詞至剪貼簿。'
+            : '無法自動複製，請選取下方提示詞手動複製。';
+          if (!ok) selectElementText(promptPre);
         }
       }
     } else {
-      try {
-        await copyText(prompt);
-        noteEl.dataset.warn = 'false';
-        noteEl.textContent = '此瀏覽器不支援系統分享，已複製解卦提示詞。';
-      } catch {
-        noteEl.dataset.warn = 'true';
-        noteEl.textContent = '請展開下方提示詞手動複製。';
-      }
+      const ok = await copyText(prompt);
+      noteEl.dataset.warn = String(!ok);
+      noteEl.textContent = ok
+        ? '此瀏覽器不支援系統分享，已複製解卦提示詞。'
+        : '無法自動複製，請選取下方提示詞手動複製。';
+      if (!ok) selectElementText(promptPre);
     }
   });
 
@@ -551,14 +617,12 @@ function buildAIActionsBlock(reading, question, castTime) {
   const copyBtn = el('button', 'ic-btn', '📋 複製提示詞');
   copyBtn.type = 'button';
   copyBtn.addEventListener('click', async () => {
-    try {
-      await copyText(prompt);
-      noteEl.dataset.warn = 'false';
-      noteEl.textContent = '已複製完整解卦提示詞！';
-    } catch {
-      noteEl.dataset.warn = 'true';
-      noteEl.textContent = '無法自動複製，請展開下方提示詞手動選取。';
-    }
+    const ok = await copyText(prompt);
+    noteEl.dataset.warn = String(!ok);
+    noteEl.textContent = ok
+      ? '已複製精簡解卦提示詞！'
+      : '無法自動複製，已幫你選取下方提示詞，請手動複製。';
+    if (!ok) selectElementText(promptPre);
   });
 
   btnRow.append(gptBtn, geminiBtn, shareBtn, copyBtn);
@@ -567,7 +631,7 @@ function buildAIActionsBlock(reading, question, castTime) {
   const details = el('details', 'ic-prompt-details');
   details.open = true;
   details.append(el('summary', '', '即將傳給 AI 的提示詞'));
-  details.append(el('pre', 'ic-prompt-preview', prompt));
+  details.append(promptPre);
   aiBox.append(details);
 
   return aiBox;
