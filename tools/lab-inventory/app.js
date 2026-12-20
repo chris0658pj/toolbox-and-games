@@ -11,6 +11,7 @@ import {
   roundQty,
 } from './data.js';
 import {
+  getLangMeta,
   getSavedLang,
   saveLang,
   t,
@@ -57,7 +58,8 @@ const brandIcon = document.getElementById('brand-icon');
 const themeColorMeta = document.getElementById('theme-color-meta');
 const statusPill = document.getElementById('status-pill');
 const statusText = document.getElementById('status-text');
-const langBtn = document.getElementById('lang-btn');
+const langSelect = document.getElementById('lang-select');
+const langShort = document.getElementById('lang-short');
 const logsBtn = document.getElementById('logs-btn');
 const backupBtn = document.getElementById('backup-btn');
 const alertTabBadge = document.getElementById('alert-tab-badge');
@@ -203,7 +205,8 @@ function syncUnitChips() {
 }
 
 function applyStaticTranslations() {
-  document.documentElement.lang = ui.lang === 'en' ? 'en' : 'zh-Hant-TW';
+  const langMeta = getLangMeta(ui.lang);
+  document.documentElement.lang = langMeta.htmlLang;
   document.title = L('appTitle');
 
   document.querySelectorAll('[data-i18n]').forEach((node) => {
@@ -218,8 +221,8 @@ function applyStaticTranslations() {
 
   brandIcon.alt = L('appTitle');
   brandIcon.title = L('appTitle');
-  langBtn.textContent = L('langToggleLabel');
-  langBtn.setAttribute('aria-label', L('langToggleAria'));
+  langSelect.value = langMeta.code;
+  langShort.textContent = langMeta.short;
   logsBtn.textContent = L('logsBtn');
   logsBtn.setAttribute('aria-label', L('logsBtnAria'));
   backupBtn.setAttribute('aria-label', L('backupBtnAria'));
@@ -245,7 +248,7 @@ function el(tag, className, text) {
 
 function formatDateTime(iso) {
   try {
-    return new Date(iso).toLocaleString(ui.lang === 'en' ? 'en-US' : 'zh-TW', {
+    return new Date(iso).toLocaleString(getLangMeta(ui.lang).locale, {
       month: '2-digit',
       day: '2-digit',
       hour: '2-digit',
@@ -434,14 +437,19 @@ function getFilteredItems(items) {
     if (q) {
       const hay = [
         item.name,
+        tText(ui.lang, item.name),
         tText('en', item.name),
         item.category,
+        tCategory(ui.lang, item.category),
         tCategory('en', item.category),
         item.storageZone,
+        tZone(ui.lang, item.storageZone),
         tZone('en', item.storageZone),
         item.storageDetail,
+        tText(ui.lang, item.storageDetail),
         tText('en', item.storageDetail),
         item.note,
+        tText(ui.lang, item.note),
         tText('en', item.note),
       ]
         .join(' ')
@@ -479,10 +487,13 @@ function getFilteredLogs(logs) {
     if (q) {
       const hay = [
         log.itemName,
+        tText(ui.lang, log.itemName),
         tText('en', log.itemName),
         log.actor,
+        tActor(ui.lang, log.actor),
         tActor('en', log.actor),
         log.note,
+        tText(ui.lang, log.note),
         tText('en', log.note),
       ]
         .join(' ')
@@ -1150,7 +1161,7 @@ function openItemModal(item) {
     itemZoneSelect.value = '室溫櫃';
     itemLocationDetail.value = '';
     itemQtyInput.value = '1';
-    itemUnitInput.value = ui.lang === 'en' ? 'box' : '盒';
+    itemUnitInput.value = tUnit(ui.lang, '盒');
     itemMinInput.value = '2';
     itemStepInput.value = '1';
     itemNoteInput.value = '';
@@ -1165,8 +1176,8 @@ document.querySelectorAll('[data-mode-tab]').forEach((btn) => {
   btn.addEventListener('click', () => setMode(btn.dataset.modeTab));
 });
 
-langBtn.addEventListener('click', () => {
-  ui.lang = ui.lang === 'zh-TW' ? 'en' : 'zh-TW';
+langSelect.addEventListener('change', () => {
+  ui.lang = langSelect.value;
   saveLang(ui.lang);
   applyStaticTranslations();
   render();
@@ -1253,7 +1264,7 @@ itemForm.addEventListener('submit', (e) => {
     category: itemCategorySelect.value,
     storageZone: itemZoneSelect.value,
     storageDetail: itemLocationDetail.value.trim(),
-    unit: itemUnitInput.value.trim() || (ui.lang === 'en' ? 'ea' : '個'),
+    unit: itemUnitInput.value.trim() || tUnit(ui.lang, '個'),
     minStock: roundQty(itemMinInput.value),
     quickStep: roundQty(itemStepInput.value) || 1,
     note: itemNoteInput.value.trim(),

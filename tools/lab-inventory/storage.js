@@ -4,7 +4,7 @@ import {
   getStockLevel,
   roundQty,
 } from './data.js';
-import { t, tActor, tCategory, tLogType, tText, tUnit, tZone } from './i18n.js';
+import { getLangMeta, t, tActor, tCategory, tLogType, tText, tUnit, tZone } from './i18n.js';
 
 const DEFAULT_PREFIX = 'lab_inventory_v1:';
 const STATE_KEY = 'state';
@@ -561,7 +561,7 @@ export function buildLogsCSV(logs, lang = 'zh-TW') {
 export function buildRestockSummaryText(items, lang = 'zh-TW') {
   const needRestock = items.filter((item) => getStockLevel(item) !== 'ok');
   const now = new Date();
-  const dateStr = now.toLocaleDateString(lang === 'en' ? 'en-US' : 'zh-TW', {
+  const dateStr = now.toLocaleDateString(getLangMeta(lang).locale, {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',

@@ -198,14 +198,31 @@ textarea {
   white-space: nowrap;
 }
 
+.lang-picker {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
 .icon-btn-lang {
-  min-width: 34px;
+  min-width: 48px;
   justify-content: center;
   padding: 4px 8px;
   font-size: 0.74rem;
   font-weight: 700;
   color: var(--ink-muted);
   border-color: var(--border-strong);
+  gap: 3px;
+}
+
+.lang-select-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px; /* Prevents iOS Safari auto-zoom on focus */
 }
 
 .icon-btn-logs {
