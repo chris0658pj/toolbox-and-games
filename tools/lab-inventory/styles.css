@@ -680,6 +680,15 @@ textarea {
   color: #92400e;
 }
 
+.btn-danger {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
 .btn-danger-outline {
   background: var(--surface);
   border-color: var(--danger-border);
@@ -1294,6 +1303,14 @@ textarea {
   font-size: 0.82rem;
   color: var(--danger);
   font-weight: 600;
+}
+
+.confirm-message {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: var(--ink);
+  white-space: pre-line;
 }
 
 .form-hint {

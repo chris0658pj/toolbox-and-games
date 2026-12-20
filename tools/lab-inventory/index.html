@@ -303,6 +303,23 @@
       </div>
     </dialog>
 
+    <!-- Custom Confirm Dialog (replaces window.confirm for sandbox/PWA compatibility) -->
+    <dialog id="confirm-dialog" class="modal">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2 id="confirm-title">確認操作</h2>
+          <button type="button" class="modal-close" id="confirm-close-btn" aria-label="關閉">✕</button>
+        </div>
+        <div class="modal-body">
+          <p class="confirm-message" id="confirm-message"></p>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-soft" id="confirm-cancel-btn">取消</button>
+          <button type="button" class="btn btn-danger" id="confirm-ok-btn">確認</button>
+        </div>
+      </div>
+    </dialog>
+
     <script type="module" src="./app.js"></script>
   </body>
 </html>

@@ -100,6 +100,13 @@ const reloadSampleBtn = document.getElementById('reload-sample-btn');
 const clearAllBtn = document.getElementById('clear-all-btn');
 const backupFeedback = document.getElementById('backup-feedback');
 
+const confirmDialog = document.getElementById('confirm-dialog');
+const confirmTitle = document.getElementById('confirm-title');
+const confirmMessage = document.getElementById('confirm-message');
+const confirmOkBtn = document.getElementById('confirm-ok-btn');
+const confirmCancelBtn = document.getElementById('confirm-cancel-btn');
+const confirmCloseBtn = document.getElementById('confirm-close-btn');
+
 const pwa = initPWA({
   onStatusChange({ state, label }) {
     statusPill.dataset.state = state;
@@ -267,6 +274,49 @@ function closeDialog(dialog) {
   } else {
     dialog.removeAttribute('open');
   }
+}
+
+function askConfirm({ title = '確認操作', message = '', confirmText = '確認', danger = true } = {}) {
+  return new Promise((resolve) => {
+    confirmTitle.textContent = title;
+    confirmMessage.textContent = message;
+    confirmOkBtn.textContent = confirmText;
+    confirmOkBtn.classList.toggle('btn-danger', danger);
+    confirmOkBtn.classList.toggle('btn-admin', !danger);
+
+    let settled = false;
+    const cleanup = () => {
+      confirmOkBtn.removeEventListener('click', onOk);
+      confirmCancelBtn.removeEventListener('click', onCancel);
+      confirmCloseBtn.removeEventListener('click', onCancel);
+      confirmDialog.removeEventListener('click', onBackdrop);
+      confirmDialog.removeEventListener('cancel', onCancelEvent);
+    };
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      closeDialog(confirmDialog);
+      resolve(result);
+    };
+    const onOk = () => finish(true);
+    const onCancel = () => finish(false);
+    const onBackdrop = (e) => {
+      if (e.target === confirmDialog) finish(false);
+    };
+    const onCancelEvent = (e) => {
+      e.preventDefault();
+      finish(false);
+    };
+
+    confirmOkBtn.addEventListener('click', onOk);
+    confirmCancelBtn.addEventListener('click', onCancel);
+    confirmCloseBtn.addEventListener('click', onCancel);
+    confirmDialog.addEventListener('click', onBackdrop);
+    confirmDialog.addEventListener('cancel', onCancelEvent);
+
+    openDialog(confirmDialog);
+  });
 }
 
 // Mode switching
@@ -650,11 +700,16 @@ function buildAdminCard(item) {
 
   const delBtn = el('button', 'btn btn-danger-outline', '刪除');
   delBtn.type = 'button';
-  delBtn.addEventListener('click', () => {
-    if (window.confirm(`確定要刪除「${item.name}」嗎？\n刪除紀錄會保留在異動流水帳中。`)) {
-      const res = store.deleteItem(item.id);
-      if (res.ok) showInfoToast(`已刪除「${item.name}」`);
-    }
+  delBtn.addEventListener('click', async () => {
+    const ok = await askConfirm({
+      title: '刪除品項',
+      message: `確定刪除「${item.name}」嗎？\n刪除紀錄會保留在異動流水帳中。`,
+      confirmText: '確定刪除',
+      danger: true,
+    });
+    if (!ok) return;
+    const res = store.deleteItem(item.id);
+    if (res.ok) showInfoToast(`已刪除「${item.name}」`);
   });
 
   actions.append(plus1, plus5, adjustBtn, editBtn, delBtn);
@@ -719,11 +774,16 @@ function buildSampleBanner() {
   );
   const clearBtn = el('button', 'btn btn-soft btn-sm', '清空範例資料');
   clearBtn.type = 'button';
-  clearBtn.addEventListener('click', () => {
-    if (window.confirm('確定要清空所有範例品項與紀錄，從空白開始建立嗎？')) {
-      store.clearAllData();
-      showInfoToast('已清空範例資料，現在可以開始新增品項！');
-    }
+  clearBtn.addEventListener('click', async () => {
+    const ok = await askConfirm({
+      title: '清空範例資料',
+      message: '確定要清空所有範例品項與紀錄，從空白開始建立嗎？',
+      confirmText: '清空範例',
+      danger: true,
+    });
+    if (!ok) return;
+    store.clearAllData();
+    showInfoToast('已清空範例資料，現在可以開始新增品項！');
   });
   banner.append(clearBtn);
   return banner;
@@ -1191,18 +1251,28 @@ importJsonInput.addEventListener('change', async () => {
   }
 });
 
-reloadSampleBtn.addEventListener('click', () => {
-  if (window.confirm('這會覆蓋目前的資料並重新載入範例品項，確定繼續嗎？')) {
-    store.loadSampleData();
-    backupFeedback.textContent = '已重新載入範例資料。';
-  }
+reloadSampleBtn.addEventListener('click', async () => {
+  const ok = await askConfirm({
+    title: '重新載入範例資料',
+    message: '這會覆蓋目前的資料並重新載入範例品項，確定繼續嗎？',
+    confirmText: '重新載入',
+    danger: false,
+  });
+  if (!ok) return;
+  store.loadSampleData();
+  backupFeedback.textContent = '已重新載入範例資料。';
 });
 
-clearAllBtn.addEventListener('click', () => {
-  if (window.confirm('確定要清空全部品項與流水帳紀錄嗎？（建議先匯出 JSON 備份）')) {
-    store.clearAllData();
-    backupFeedback.textContent = '已清空所有品項與紀錄。';
-  }
+clearAllBtn.addEventListener('click', async () => {
+  const ok = await askConfirm({
+    title: '清空全部資料',
+    message: '確定要清空全部品項與流水帳紀錄嗎？（建議先匯出 JSON 備份）',
+    confirmText: '全部清空',
+    danger: true,
+  });
+  if (!ok) return;
+  store.clearAllData();
+  backupFeedback.textContent = '已清空所有品項與紀錄。';
 });
 
 // Close dialogs when tapping backdrop
