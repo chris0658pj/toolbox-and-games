@@ -1,4 +1,4 @@
-const CACHE_NAME = 'toolbox-and-games-v1';
+const CACHE_NAME = 'toolbox-and-games-v2';
 
 const PRECACHE_ASSETS = [
   './',
@@ -9,6 +9,11 @@ const PRECACHE_ASSETS = [
   './src/registry.js',
   './src/core/storage.js',
   './src/core/pwa.js',
+  './src/apps/tarot/tarot.css',
+  './src/apps/tarot/deck.js',
+  './src/apps/tarot/artwork.js',
+  './src/apps/tarot/sound.js',
+  './src/apps/tarot/tarot.js',
   './icons/icon.svg',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',

@@ -1,3 +1,5 @@
+import { tarotApp } from './apps/tarot/tarot.js';
+
 /**
  * 模組註冊表：之後新增的小工具或小遊戲只要在這裡加入設定即可自動出現在主頁。
  *
@@ -13,4 +15,4 @@
  */
 
 /** @type {AppEntry[]} */
-export const APP_REGISTRY = [];
+export const APP_REGISTRY = [tarotApp];

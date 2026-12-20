@@ -9,6 +9,9 @@
 - **本機資料備份／還原**：內建 `localStorage` 命名空間封裝與 JSON 匯出／匯入工具。
 - **模組化擴充**：未來新增小工具或小遊戲，只需於 `src/registry.js` 註冊即可出現在主頁。
 
+## 已收錄模組
+- **🔮 塔羅牌占卜**（`src/apps/tarot/`）：完整 22 張大阿爾克那原創燙金 SVG 卡面、4 種牌陣（每日一牌／時間之流／感情關係／抉擇十字）、洗牌動畫與 3D 翻牌、Web Audio 音效、正逆位深度解讀與綜合總結、22 張牌義圖鑑（含抽牌統計）、本機占卜紀錄與摘要複製。
+
 ## 目錄結構
 ```text
 toolbox-and-games/
@@ -16,6 +19,7 @@ toolbox-and-games/
 ├── .nojekyll                            # 關閉 Jekyll 處理
 ├── icons/                               # SVG 與 PNG App 圖示
 ├── src/
+│   ├── apps/tarot/                      # 塔羅牌占卜模組（牌組、SVG 卡面、音效、介面）
 │   ├── core/
 │   │   ├── pwa.js                       # Service Worker 註冊與更新提示
 │   │   └── storage.js                   # 本機儲存與備份還原
