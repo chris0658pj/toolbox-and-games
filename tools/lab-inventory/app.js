@@ -26,7 +26,7 @@ const ui = {
   category: 'ALL',
   zone: 'ALL',
   lowOnly: false,
-  logType: 'ALL',
+  logItem: 'ALL',
   logSearch: '',
   activeCheckoutItemId: null,
   activeAdjustItemId: null,
@@ -361,12 +361,28 @@ function getFilteredItems(items) {
   });
 }
 
+function getLogItemFilterNames(state) {
+  const seen = new Set();
+  const names = [];
+  for (const item of state.items) {
+    if (item.name && !seen.has(item.name)) {
+      seen.add(item.name);
+      names.push(item.name);
+    }
+  }
+  for (const log of state.logs) {
+    if (log.itemName && !seen.has(log.itemName)) {
+      seen.add(log.itemName);
+      names.push(log.itemName);
+    }
+  }
+  return names;
+}
+
 function getFilteredLogs(logs) {
   const q = ui.logSearch.trim().toLowerCase();
   return logs.filter((log) => {
-    if (ui.logType === 'meta') {
-      if (log.type !== 'create' && log.type !== 'delete') return false;
-    } else if (ui.logType !== 'ALL' && log.type !== ui.logType) {
+    if (ui.logItem !== 'ALL' && log.itemName !== ui.logItem) {
       return false;
     }
     if (q) {
@@ -938,19 +954,23 @@ function render() {
   searchBox.append(logInput);
   filterPanel.append(searchBox);
 
+  const itemNames = getLogItemFilterNames(state);
+  if (ui.logItem !== 'ALL' && !itemNames.includes(ui.logItem)) {
+    ui.logItem = 'ALL';
+  }
   const chipStrip = el('div', 'chip-strip');
-  const logTabs = [
-    { key: 'ALL', label: '全部' },
-    { key: 'use', label: '領用' },
-    { key: 'restock', label: '補貨' },
-    { key: 'adjust', label: '盤點調整' },
-    { key: 'meta', label: '品項異動' },
-  ];
-  for (const t of logTabs) {
-    const chip = el('button', `chip${ui.logType === t.key ? ' is-active' : ''}`, t.label);
+  const allChip = el('button', `chip${ui.logItem === 'ALL' ? ' is-active' : ''}`, '全部');
+  allChip.type = 'button';
+  allChip.addEventListener('click', () => {
+    ui.logItem = 'ALL';
+    render();
+  });
+  chipStrip.append(allChip);
+  for (const name of itemNames) {
+    const chip = el('button', `chip${ui.logItem === name ? ' is-active' : ''}`, name);
     chip.type = 'button';
     chip.addEventListener('click', () => {
-      ui.logType = t.key;
+      ui.logItem = name;
       render();
     });
     chipStrip.append(chip);
