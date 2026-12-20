@@ -10,7 +10,9 @@
 | **🔮 塔羅牌占卜** | 22 張大阿爾克那原創燙金 SVG 卡面、4 種牌陣、洗牌與 3D 翻牌、Web Audio 音效、正逆位深度解讀、圖鑑與本機紀錄 | `https://chris0658pj.github.io/toolbox-and-games/games/tarot/` |
 
 ### 小工具（Tools）
-_尚無項目_
+| App | 說明 | 獨立網址 |
+| --- | --- | --- |
+| **🪙 金錢卦・六爻卜卦** | 墨金東方禪意風、手機搖一搖＋點擊擲幣起卦、64 卦離線排盤（本卦／互卦／變卦／動爻）與一鍵跳轉 ChatGPT／Gemini／系統分享（iOS 捷徑）解卦 | `https://chris0658pj.github.io/toolbox-and-games/tools/iching/` |
 
 > 根目錄 `https://chris0658pj.github.io/toolbox-and-games/` 僅作為輕量書籤目錄頁，方便快速點進各個獨立 App；點進去後再用 Safari「分享 → 加入主畫面」單獨安裝。
 

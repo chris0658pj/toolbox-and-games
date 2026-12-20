@@ -1,12 +1,17 @@
-# Tools（小工具）
+# Tools（獨立小工具）
 
-這裡用來存放自製的獨立小工具。
+這裡存放各自獨立、可單獨安裝與離線運作的 PWA 小工具。
 
-建議每個工具建立自己的子資料夾，例如：
+## 已上架
+- **🪙 金錢卦・六爻卜卦**（`iching/`）：`https://chris0658pj.github.io/toolbox-and-games/tools/iching/`
 
+## 目錄慣例
 ```text
 tools/
 └── <tool-name>/
-    ├── README.md
-    └── index.html  # 或其他程式檔案
+    ├── index.html
+    ├── manifest.webmanifest
+    ├── sw.js          # 使用專屬前綴 <tool-name>-standalone-*
+    ├── icons/
+    └── ...
 ```
