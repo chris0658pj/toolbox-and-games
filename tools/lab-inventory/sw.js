@@ -7,6 +7,7 @@ const PRECACHE_ASSETS = [
   './manifest.webmanifest',
   './styles.css',
   './app.js',
+  './i18n.js',
   './data.js',
   './storage.js',
   './pwa.js',

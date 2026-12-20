@@ -162,7 +162,7 @@ textarea {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
@@ -219,6 +219,16 @@ textarea {
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+}
+
+.icon-btn-lang {
+  min-width: 34px;
+  justify-content: center;
+  padding: 4px 8px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  border-color: var(--border-strong);
 }
 
 .icon-btn-logs {

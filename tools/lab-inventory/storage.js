@@ -1,10 +1,10 @@
 import {
-  LOG_TYPE_META,
   createSampleState,
   formatQty,
   getStockLevel,
   roundQty,
 } from './data.js';
+import { t, tActor, tCategory, tLogType, tText, tUnit, tZone } from './i18n.js';
 
 const DEFAULT_PREFIX = 'lab_inventory_v1:';
 const STATE_KEY = 'state';
@@ -193,16 +193,22 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
 
     useItem(itemId, amount, { actor = '', note = '' } = {}) {
       const item = findItem(itemId);
-      if (!item) return { ok: false, error: '找不到該品項' };
+      if (!item) return { ok: false, errorKey: 'errNotFound', error: '找不到該品項' };
 
       const resolvedActor = String(actor || state.activeActor || '').trim();
-      if (!resolvedActor) return { ok: false, error: '請先至後台新增並選擇使用人' };
+      if (!resolvedActor) {
+        return { ok: false, errorKey: 'errNoFrontActor', error: '請先至後台新增並選擇使用人' };
+      }
 
       const reqAmount = roundQty(amount);
-      if (reqAmount <= 0) return { ok: false, error: '領用數量必須大於 0' };
+      if (reqAmount <= 0) {
+        return { ok: false, errorKey: 'errInvalidUseQty', error: '領用數量必須大於 0' };
+      }
 
       const beforeQty = roundQty(item.quantity);
-      if (beforeQty <= 0) return { ok: false, error: '目前庫存為 0，請先至後台補貨' };
+      if (beforeQty <= 0) {
+        return { ok: false, errorKey: 'errOutOfStock', error: '目前庫存為 0，請先至後台補貨' };
+      }
 
       const afterQty = Math.max(0, roundQty(beforeQty - reqAmount));
       const actualDelta = roundQty(afterQty - beforeQty);
@@ -229,10 +235,10 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
 
     undoLog(logId) {
       const idx = state.logs.findIndex((l) => l.id === logId);
-      if (idx === -1) return { ok: false, error: '找不到可復原的紀錄' };
+      if (idx === -1) return { ok: false, errorKey: 'errNoLogUndo', error: '找不到可復原的紀錄' };
       const log = state.logs[idx];
       if (log.type !== 'use' && log.type !== 'restock' && log.type !== 'adjust') {
-        return { ok: false, error: '此紀錄類型不支援快速復原' };
+        return { ok: false, errorKey: 'errCannotUndoType', error: '此紀錄類型不支援快速復原' };
       }
 
       const item = findItem(log.itemId);
@@ -248,13 +254,17 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
 
     restockItem(itemId, amount, { actor = '', note = '' } = {}) {
       const item = findItem(itemId);
-      if (!item) return { ok: false, error: '找不到該品項' };
+      if (!item) return { ok: false, errorKey: 'errNotFound', error: '找不到該品項' };
 
       const resolvedActor = String(actor || state.activeActor || '').trim();
-      if (!resolvedActor) return { ok: false, error: '請先至後台新增並選擇人員' };
+      if (!resolvedActor) {
+        return { ok: false, errorKey: 'errNoActor', error: '請先至後台新增並選擇人員' };
+      }
 
       const addAmount = roundQty(amount);
-      if (addAmount <= 0) return { ok: false, error: '補貨數量必須大於 0' };
+      if (addAmount <= 0) {
+        return { ok: false, errorKey: 'errInvalidRestockQty', error: '補貨數量必須大於 0' };
+      }
 
       const beforeQty = roundQty(item.quantity);
       const afterQty = roundQty(beforeQty + addAmount);
@@ -280,10 +290,12 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
 
     adjustItemQuantity(itemId, targetQty, { actor = '', note = '' } = {}) {
       const item = findItem(itemId);
-      if (!item) return { ok: false, error: '找不到該品項' };
+      if (!item) return { ok: false, errorKey: 'errNotFound', error: '找不到該品項' };
 
       const resolvedActor = String(actor || state.activeActor || '').trim();
-      if (!resolvedActor) return { ok: false, error: '請先至後台新增並選擇人員' };
+      if (!resolvedActor) {
+        return { ok: false, errorKey: 'errNoActor', error: '請先至後台新增並選擇人員' };
+      }
 
       const nextQty = Math.max(0, roundQty(targetQty));
       const beforeQty = roundQty(item.quantity);
@@ -312,7 +324,7 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
 
     addItem(payload, { actor = '' } = {}) {
       const name = String(payload?.name || '').trim();
-      if (!name) return { ok: false, error: '請填寫品項名稱' };
+      if (!name) return { ok: false, errorKey: 'errMissingName', error: '請填寫品項名稱' };
 
       const quantity = Math.max(0, roundQty(payload.quantity));
       const minStock = Math.max(0, roundQty(payload.minStock));
@@ -355,10 +367,10 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
 
     updateItem(itemId, patch) {
       const item = findItem(itemId);
-      if (!item) return { ok: false, error: '找不到該品項' };
+      if (!item) return { ok: false, errorKey: 'errNotFound', error: '找不到該品項' };
 
       const name = patch.name !== undefined ? String(patch.name).trim() : item.name;
-      if (!name) return { ok: false, error: '請填寫品項名稱' };
+      if (!name) return { ok: false, errorKey: 'errMissingName', error: '請填寫品項名稱' };
 
       item.name = name;
       if (patch.category !== undefined) item.category = String(patch.category).trim() || '其他';
@@ -380,7 +392,7 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
 
     deleteItem(itemId, { actor = '' } = {}) {
       const idx = state.items.findIndex((item) => item.id === itemId);
-      if (idx === -1) return { ok: false, error: '找不到該品項' };
+      if (idx === -1) return { ok: false, errorKey: 'errNotFound', error: '找不到該品項' };
 
       const [removed] = state.items.splice(idx, 1);
       const deletedAt = new Date().toISOString();
@@ -415,7 +427,9 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
 
     addActor(name) {
       const clean = String(name || '').trim().slice(0, 20);
-      if (!clean) return { ok: false, error: '請輸入人員名稱或簡稱' };
+      if (!clean) {
+        return { ok: false, errorKey: 'errMissingActorName', error: '請輸入人員名稱或簡稱' };
+      }
       if (!state.actors.includes(clean)) {
         state.actors.push(clean);
       }
@@ -497,80 +511,82 @@ function toCSV(headers, rows) {
   return `\uFEFF${lines.join('\r\n')}`;
 }
 
-export function buildInventoryCSV(items) {
-  const headers = [
-    '品項名稱',
-    '分類',
-    '溫層／存放區',
-    '詳細位置',
-    '目前庫存',
-    '單位',
-    '警戒值',
-    '快速領用單位',
-    '庫存狀態',
-    '備註',
-    '最後更新時間',
-  ];
+export function buildInventoryCSV(items, lang = 'zh-TW') {
+  const headers = t(lang, 'csvInvHeaders');
   const rows = items.map((item) => {
     const level = getStockLevel(item);
-    const statusLabel = level === 'empty' ? '缺貨' : level === 'low' ? '低庫存' : '充足';
+    const statusLabel =
+      level === 'empty'
+        ? t(lang, 'statusEmpty')
+        : level === 'low'
+        ? t(lang, 'statusLow')
+        : t(lang, 'statusOk');
     return [
-      item.name,
-      item.category,
-      item.storageZone,
-      item.storageDetail,
+      tText(lang, item.name),
+      tCategory(lang, item.category),
+      tZone(lang, item.storageZone),
+      tText(lang, item.storageDetail),
       formatQty(item.quantity),
-      item.unit,
+      tUnit(lang, item.unit),
       formatQty(item.minStock),
       formatQty(item.quickStep),
       statusLabel,
-      item.note,
+      tText(lang, item.note),
       item.updatedAt,
     ];
   });
   return toCSV(headers, rows);
 }
 
-export function buildLogsCSV(logs) {
-  const headers = ['時間', '類型', '品項名稱', '異動數量', '單位', '異動前', '異動後', '操作人員', '備註'];
+export function buildLogsCSV(logs, lang = 'zh-TW') {
+  const headers = t(lang, 'csvLogHeaders');
   const rows = logs.map((log) => {
-    const typeLabel = LOG_TYPE_META[log.type]?.label || log.type;
+    const typeLabel = tLogType(lang, log.type);
     const signedDelta = log.delta > 0 ? `+${formatQty(log.delta)}` : formatQty(log.delta);
     return [
       log.createdAt,
       typeLabel,
-      log.itemName,
+      tText(lang, log.itemName),
       signedDelta,
-      log.unit,
+      tUnit(lang, log.unit),
       formatQty(log.beforeQty),
       formatQty(log.afterQty),
-      log.actor || '—',
-      log.note,
+      tActor(lang, log.actor),
+      tText(lang, log.note),
     ];
   });
   return toCSV(headers, rows);
 }
 
-export function buildRestockSummaryText(items) {
+export function buildRestockSummaryText(items, lang = 'zh-TW') {
   const needRestock = items.filter((item) => getStockLevel(item) !== 'ok');
   const now = new Date();
-  const dateStr = now.toLocaleDateString('zh-TW', {
+  const dateStr = now.toLocaleDateString(lang === 'en' ? 'en-US' : 'zh-TW', {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
   });
   if (needRestock.length === 0) {
-    return `【實驗室待補貨清單】${dateStr}\n目前所有品項庫存皆高於警戒值，暫無待補貨項目。`;
+    return t(lang, 'restockHeaderEmpty', { date: dateStr });
   }
 
-  const lines = [`【實驗室待補貨清單】${dateStr}（共 ${needRestock.length} 項）`];
+  const lines = [t(lang, 'restockHeaderList', { date: dateStr, count: needRestock.length })];
   needRestock.forEach((item, index) => {
-    const status = getStockLevel(item) === 'empty' ? '缺貨' : '偏低';
-    const loc = item.storageDetail
-      ? `${item.storageZone} ${item.storageDetail}`
-      : item.storageZone;
+    const status =
+      getStockLevel(item) === 'empty' ? t(lang, 'statusEmpty') : t(lang, 'statusLow');
+    const detail = tText(lang, item.storageDetail);
+    const zone = tZone(lang, item.storageZone);
+    const loc = detail ? `${zone} ${detail}` : zone;
     lines.push(
-      `${index + 1}. [${status}] ${item.name}｜剩 ${formatQty(item.quantity)} ${item.unit}（警戒值 ${formatQty(item.minStock)}）｜${loc}`
+      t(lang, 'restockLine', {
+        index: index + 1,
+        status,
+        name: tText(lang, item.name),
+        qty: formatQty(item.quantity),
+        unit: tUnit(lang, item.unit),
+        min: formatQty(item.minStock),
+        loc,
+      })
     );
   });
   return lines.join('\n');

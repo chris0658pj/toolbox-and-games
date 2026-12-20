@@ -11,6 +11,17 @@ import {
   roundQty,
 } from './data.js';
 import {
+  getSavedLang,
+  saveLang,
+  t,
+  tActor,
+  tCategory,
+  tLogType,
+  tText,
+  tUnit,
+  tZone,
+} from './i18n.js';
+import {
   buildInventoryCSV,
   buildLogsCSV,
   buildRestockSummaryText,
@@ -20,6 +31,10 @@ import {
 const store = createInventoryStore();
 
 const ui = {
+  lang: getSavedLang(),
+  pwaState: 'checking',
+  pwaReady: false,
+  isPreview: false,
   mode: 'front', // 'front' | 'admin' | 'logs'
   lastMainMode: 'front',
   search: '',
@@ -43,6 +58,7 @@ const modeSubtitle = document.getElementById('mode-subtitle');
 const themeColorMeta = document.getElementById('theme-color-meta');
 const statusPill = document.getElementById('status-pill');
 const statusText = document.getElementById('status-text');
+const langBtn = document.getElementById('lang-btn');
 const logsBtn = document.getElementById('logs-btn');
 const backupBtn = document.getElementById('backup-btn');
 const alertTabBadge = document.getElementById('alert-tab-badge');
@@ -107,10 +123,32 @@ const confirmOkBtn = document.getElementById('confirm-ok-btn');
 const confirmCancelBtn = document.getElementById('confirm-cancel-btn');
 const confirmCloseBtn = document.getElementById('confirm-close-btn');
 
+const L = (key, params) => t(ui.lang, key, params);
+const errMsg = (res) => (res?.errorKey ? L(res.errorKey) : res?.error || '');
+
+function updateStatusPill() {
+  if (ui.isPreview) {
+    statusPill.dataset.state = 'ready';
+    statusText.textContent = L('pwaPreview');
+    statusPill.title = L('statusTitle');
+    return;
+  }
+  statusPill.dataset.state = ui.pwaState;
+  statusPill.title = L('statusTitle');
+  if (ui.pwaState === 'offline') {
+    statusText.textContent = ui.pwaReady ? L('pwaOfflineReady') : L('pwaOffline');
+  } else if (ui.pwaState === 'ready') {
+    statusText.textContent = L('pwaReady');
+  } else {
+    statusText.textContent = L('pwaChecking');
+  }
+}
+
 const pwa = initPWA({
-  onStatusChange({ state, label }) {
-    statusPill.dataset.state = state;
-    statusText.textContent = label;
+  onStatusChange({ state, swReady }) {
+    ui.pwaState = state;
+    ui.pwaReady = Boolean(swReady);
+    updateStatusPill();
   },
   onUpdateAvailable() {
     updateToast.hidden = false;
@@ -122,43 +160,97 @@ updateReloadBtn.addEventListener('click', () => {
   pwa.applyUpdate();
 });
 
-// Populate static form selects & unit datalist
-function initFormOptions() {
+// Populate static form selects & unit quick chips in active language
+function populateFormOptions() {
+  const prevCat = itemCategorySelect.value;
+  const prevZone = itemZoneSelect.value;
+
+  itemCategorySelect.textContent = '';
   for (const cat of CATEGORIES) {
     const opt = document.createElement('option');
     opt.value = cat;
-    opt.textContent = cat;
+    opt.textContent = tCategory(ui.lang, cat);
     itemCategorySelect.append(opt);
   }
+  if (prevCat && CATEGORIES.includes(prevCat)) itemCategorySelect.value = prevCat;
+
+  itemZoneSelect.textContent = '';
   for (const z of STORAGE_ZONES) {
     const opt = document.createElement('option');
     opt.value = z.value;
-    opt.textContent = z.label;
+    opt.textContent = tZone(ui.lang, z.value);
     itemZoneSelect.append(opt);
   }
+  if (prevZone && STORAGE_ZONES.some((z) => z.value === prevZone)) itemZoneSelect.value = prevZone;
+
   const unitList = document.getElementById('unit-options');
+  unitList.textContent = '';
+  unitQuickRow.textContent = '';
   for (const u of COMMON_UNITS) {
+    const displayUnit = tUnit(ui.lang, u);
     const opt = document.createElement('option');
-    opt.value = u;
+    opt.value = displayUnit;
     unitList.append(opt);
 
-    const chip = el('button', 'unit-chip', u);
+    const chip = el('button', 'unit-chip', displayUnit);
     chip.type = 'button';
     chip.dataset.unitChip = u;
+    chip.dataset.unitDisplay = displayUnit;
     chip.addEventListener('click', () => {
-      itemUnitInput.value = u;
+      itemUnitInput.value = displayUnit;
       syncUnitChips();
     });
     unitQuickRow.append(chip);
   }
-  itemUnitInput.addEventListener('input', syncUnitChips);
+  syncUnitChips();
 }
 
 function syncUnitChips() {
   const current = itemUnitInput.value.trim();
   unitQuickRow.querySelectorAll('[data-unit-chip]').forEach((btn) => {
-    btn.classList.toggle('is-active', btn.dataset.unitChip === current);
+    const match =
+      btn.dataset.unitChip === current || btn.dataset.unitDisplay === current;
+    btn.classList.toggle('is-active', match);
   });
+}
+
+function applyStaticTranslations() {
+  document.documentElement.lang = ui.lang === 'en' ? 'en' : 'zh-Hant-TW';
+  document.title = L('appTitle');
+
+  document.querySelectorAll('[data-i18n]').forEach((node) => {
+    node.textContent = L(node.dataset.i18n);
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((node) => {
+    node.placeholder = L(node.dataset.i18nPlaceholder);
+  });
+  document.querySelectorAll('[data-i18n-aria]').forEach((node) => {
+    node.setAttribute('aria-label', L(node.dataset.i18nAria));
+  });
+
+  langBtn.textContent = L('langToggleLabel');
+  langBtn.setAttribute('aria-label', L('langToggleAria'));
+  logsBtn.textContent = L('logsBtn');
+  logsBtn.setAttribute('aria-label', L('logsBtnAria'));
+  backupBtn.setAttribute('aria-label', L('backupBtnAria'));
+
+  updateStatusPill();
+  populateFormOptions();
+
+  const subtitleKey =
+    ui.mode === 'admin'
+      ? 'subtitleAdmin'
+      : ui.mode === 'logs'
+      ? 'subtitleLogs'
+      : 'subtitleFront';
+  modeSubtitle.textContent = L(subtitleKey);
+
+  if (itemDialog.open) {
+    itemDialogTitle.textContent = ui.editingItemId ? L('itemTitleEdit') : L('itemTitleAdd');
+  }
+  if (adjustDialog.open) {
+    syncAdjustModeUI(false);
+  }
 }
 
 // Helpers
@@ -171,7 +263,7 @@ function el(tag, className, text) {
 
 function formatDateTime(iso) {
   try {
-    return new Date(iso).toLocaleString('zh-TW', {
+    return new Date(iso).toLocaleString(ui.lang === 'en' ? 'en-US' : 'zh-TW', {
       month: '2-digit',
       day: '2-digit',
       hour: '2-digit',
@@ -276,7 +368,12 @@ function closeDialog(dialog) {
   }
 }
 
-function askConfirm({ title = '確認操作', message = '', confirmText = '確認', danger = true } = {}) {
+function askConfirm({
+  title = L('confirmTitleDefault'),
+  message = '',
+  confirmText = L('confirm'),
+  danger = true,
+} = {}) {
   return new Promise((resolve) => {
     confirmTitle.textContent = title;
     confirmMessage.textContent = message;
@@ -321,9 +418,9 @@ function askConfirm({ title = '確認操作', message = '', confirmText = '確�
 
 // Mode switching
 const MODE_META = {
-  front: { subtitle: '前台・快速登記使用量', themeColor: '#0f766e' },
-  admin: { subtitle: '後台・品項與庫存管理', themeColor: '#4338ca' },
-  logs: { subtitle: '紀錄・異動流水帳與匯出', themeColor: '#334155' },
+  front: { subtitleKey: 'subtitleFront', themeColor: '#0f766e' },
+  admin: { subtitleKey: 'subtitleAdmin', themeColor: '#4338ca' },
+  logs: { subtitleKey: 'subtitleLogs', themeColor: '#334155' },
 };
 
 function setMode(nextMode) {
@@ -333,7 +430,7 @@ function setMode(nextMode) {
   ui.mode = nextMode;
   document.body.dataset.mode = nextMode;
   const meta = MODE_META[nextMode] || MODE_META.front;
-  modeSubtitle.textContent = meta.subtitle;
+  modeSubtitle.textContent = L(meta.subtitleKey);
   themeColorMeta.setAttribute('content', meta.themeColor);
 
   document.querySelectorAll('[data-mode-tab]').forEach((btn) => {
@@ -346,7 +443,7 @@ function setMode(nextMode) {
   render();
 }
 
-// Filtering helpers
+// Filtering helpers (matches both stored and translated text)
 function getFilteredItems(items) {
   const q = ui.search.trim().toLowerCase();
   return items.filter((item) => {
@@ -354,7 +451,20 @@ function getFilteredItems(items) {
     if (ui.zone !== 'ALL' && item.storageZone !== ui.zone) return false;
     if (ui.lowOnly && getStockLevel(item) === 'ok') return false;
     if (q) {
-      const hay = `${item.name} ${item.category} ${item.storageZone} ${item.storageDetail} ${item.note}`.toLowerCase();
+      const hay = [
+        item.name,
+        tText('en', item.name),
+        item.category,
+        tCategory('en', item.category),
+        item.storageZone,
+        tZone('en', item.storageZone),
+        item.storageDetail,
+        tText('en', item.storageDetail),
+        item.note,
+        tText('en', item.note),
+      ]
+        .join(' ')
+        .toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -386,7 +496,16 @@ function getFilteredLogs(logs) {
       return false;
     }
     if (q) {
-      const hay = `${log.itemName} ${log.actor} ${log.note}`.toLowerCase();
+      const hay = [
+        log.itemName,
+        tText('en', log.itemName),
+        log.actor,
+        tActor('en', log.actor),
+        log.note,
+        tText('en', log.note),
+      ]
+        .join(' ')
+        .toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -406,7 +525,7 @@ function buildFilterPanel(state) {
   const searchBox = el('div', 'search-box');
   const input = el('input', 'search-input');
   input.type = 'search';
-  input.placeholder = '搜尋品項名稱、位置、貨號或備註...';
+  input.placeholder = L('searchPlaceholder');
   input.value = ui.search;
   input.addEventListener('input', () => {
     ui.search = input.value;
@@ -417,7 +536,7 @@ function buildFilterPanel(state) {
   if (ui.search) {
     const clearBtn = el('button', 'search-clear', '✕');
     clearBtn.type = 'button';
-    clearBtn.ariaLabel = '清除搜尋';
+    clearBtn.setAttribute('aria-label', L('clearSearchAria'));
     clearBtn.addEventListener('click', () => {
       ui.search = '';
       render();
@@ -429,7 +548,7 @@ function buildFilterPanel(state) {
   const lowBtn = el(
     'button',
     `btn btn-soft btn-sm${alertCount > 0 ? ' has-alerts' : ''}${ui.lowOnly ? ' is-active' : ''}`,
-    `待補 (${alertCount})`
+    L('lowFilterBtn', { count: alertCount })
   );
   lowBtn.type = 'button';
   lowBtn.addEventListener('click', () => {
@@ -441,9 +560,9 @@ function buildFilterPanel(state) {
 
   // Storage Zone chips
   const zoneGroup = el('div', 'filter-group');
-  zoneGroup.append(el('span', 'filter-tag-label', '溫層'));
+  zoneGroup.append(el('span', 'filter-tag-label', L('zoneLabel')));
   const zoneStrip = el('div', 'chip-strip');
-  const allZoneChip = el('button', `chip${ui.zone === 'ALL' ? ' is-active' : ''}`, '全部');
+  const allZoneChip = el('button', `chip${ui.zone === 'ALL' ? ' is-active' : ''}`, L('all'));
   allZoneChip.type = 'button';
   allZoneChip.addEventListener('click', () => {
     ui.zone = 'ALL';
@@ -451,7 +570,11 @@ function buildFilterPanel(state) {
   });
   zoneStrip.append(allZoneChip);
   for (const z of STORAGE_ZONES) {
-    const chip = el('button', `chip${ui.zone === z.value ? ' is-active' : ''}`, z.label);
+    const chip = el(
+      'button',
+      `chip${ui.zone === z.value ? ' is-active' : ''}`,
+      tZone(ui.lang, z.value)
+    );
     chip.type = 'button';
     chip.addEventListener('click', () => {
       ui.zone = z.value;
@@ -464,9 +587,9 @@ function buildFilterPanel(state) {
 
   // Category chips
   const catGroup = el('div', 'filter-group');
-  catGroup.append(el('span', 'filter-tag-label', '分類'));
+  catGroup.append(el('span', 'filter-tag-label', L('catLabel')));
   const catStrip = el('div', 'chip-strip');
-  const allCatChip = el('button', `chip${ui.category === 'ALL' ? ' is-active' : ''}`, '全部');
+  const allCatChip = el('button', `chip${ui.category === 'ALL' ? ' is-active' : ''}`, L('all'));
   allCatChip.type = 'button';
   allCatChip.addEventListener('click', () => {
     ui.category = 'ALL';
@@ -474,7 +597,11 @@ function buildFilterPanel(state) {
   });
   catStrip.append(allCatChip);
   for (const cat of CATEGORIES) {
-    const chip = el('button', `chip${ui.category === cat ? ' is-active' : ''}`, cat);
+    const chip = el(
+      'button',
+      `chip${ui.category === cat ? ' is-active' : ''}`,
+      tCategory(ui.lang, cat)
+    );
     chip.type = 'button';
     chip.addEventListener('click', () => {
       ui.category = cat;
@@ -493,7 +620,7 @@ function populateRequiredActorSelect(selectEl, state) {
   if (state.actors.length === 0) {
     const emptyOpt = document.createElement('option');
     emptyOpt.value = '';
-    emptyOpt.textContent = '請先於後台新增人員';
+    emptyOpt.textContent = L('frontNoUsers');
     emptyOpt.disabled = true;
     emptyOpt.selected = true;
     selectEl.append(emptyOpt);
@@ -502,7 +629,7 @@ function populateRequiredActorSelect(selectEl, state) {
   for (const name of state.actors) {
     const opt = document.createElement('option');
     opt.value = name;
-    opt.textContent = name;
+    opt.textContent = tActor(ui.lang, name);
     selectEl.append(opt);
   }
   selectEl.value = state.actors.includes(state.activeActor)
@@ -513,14 +640,18 @@ function populateRequiredActorSelect(selectEl, state) {
 function buildFrontActorBar(state) {
   const wrap = el('section');
   const bar = el('div', 'actor-bar');
-  bar.append(el('span', 'actor-label', '使用人'));
+  bar.append(el('span', 'actor-label', L('frontUserLabel')));
 
   const strip = el('div', 'chip-strip');
   if (state.actors.length === 0) {
-    strip.append(el('span', 'actor-empty-hint', '請先於後台新增使用人'));
+    strip.append(el('span', 'actor-empty-hint', L('frontNoUsers')));
   } else {
     for (const name of state.actors) {
-      const chip = el('button', `chip${state.activeActor === name ? ' is-active' : ''}`, name);
+      const chip = el(
+        'button',
+        `chip${state.activeActor === name ? ' is-active' : ''}`,
+        tActor(ui.lang, name)
+      );
       chip.type = 'button';
       chip.addEventListener('click', () => store.setActiveActor(name));
       strip.append(chip);
@@ -536,27 +667,28 @@ function buildAdminActorsCard(state) {
   const card = el('section', 'admin-actors-card');
   const head = el('div', 'admin-actors-head');
   head.append(
-    el('span', 'admin-actors-title', '人員名單（點名字切換目前操作人）'),
-    el('span', 'form-hint', `共 ${state.actors.length} 位`)
+    el('span', 'admin-actors-title', L('adminActorsTitle')),
+    el('span', 'form-hint', L('actorCount', { count: state.actors.length }))
   );
   card.append(head);
 
   const list = el('div', 'admin-actors-list');
   if (state.actors.length === 0) {
-    list.append(el('span', 'actor-empty-hint', '尚未新增人員，請於下方輸入新增。'));
+    list.append(el('span', 'actor-empty-hint', L('adminNoActors')));
   } else {
     for (const name of state.actors) {
+      const displayName = tActor(ui.lang, name);
       const isActive = state.activeActor === name;
       const chip = el('span', `actor-manage-chip${isActive ? ' is-active' : ''}`);
-      const selectBtn = el('button', 'actor-select-btn', name);
+      const selectBtn = el('button', 'actor-select-btn', displayName);
       selectBtn.type = 'button';
       selectBtn.addEventListener('click', () => store.setActiveActor(name));
       const removeBtn = el('button', 'chip-remove', '✕');
       removeBtn.type = 'button';
-      removeBtn.ariaLabel = `移除 ${name}`;
+      removeBtn.setAttribute('aria-label', L('removeActorAria', { name: displayName }));
       removeBtn.addEventListener('click', () => {
         store.removeActor(name);
-        showInfoToast(`已移除人員：${name}`);
+        showInfoToast(L('actorRemovedToast', { name: displayName }));
       });
       chip.append(selectBtn, removeBtn);
       list.append(chip);
@@ -568,18 +700,18 @@ function buildAdminActorsCard(state) {
   const inp = el('input');
   inp.type = 'text';
   inp.maxLength = 20;
-  inp.placeholder = '輸入人員名稱或簡稱（如：王小明）';
-  const addBtn = el('button', 'btn btn-admin btn-sm', '＋新增');
+  inp.placeholder = L('actorInputPlaceholder');
+  const addBtn = el('button', 'btn btn-admin btn-sm', L('addActorBtn'));
   addBtn.type = 'submit';
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const res = store.addActor(inp.value);
     if (!res.ok) {
-      showInfoToast(res.error);
+      showInfoToast(errMsg(res));
       return;
     }
     inp.value = '';
-    showInfoToast(`已新增並切換操作人：${res.actor}`);
+    showInfoToast(L('actorAddedToast', { name: tActor(ui.lang, res.actor) }));
   });
   form.append(inp, addBtn);
   card.append(form);
@@ -590,18 +722,19 @@ function buildItemCardHeader(item) {
   const level = getStockLevel(item);
   const top = el('div', 'item-top');
   const titleWrap = el('div', 'item-title-wrap');
-  titleWrap.append(el('h3', 'item-name', item.name));
+  titleWrap.append(el('h3', 'item-name', tText(ui.lang, item.name)));
 
   const meta = el('div', 'item-meta');
-  const zoneMeta = ZONE_MAP[item.storageZone] || { className: 'zone-other', label: item.storageZone };
-  meta.append(el('span', `badge ${zoneMeta.className}`, zoneMeta.label));
-  meta.append(el('span', 'badge badge-cat', item.category));
+  const zoneMeta = ZONE_MAP[item.storageZone] || { className: 'zone-other' };
+  meta.append(el('span', `badge ${zoneMeta.className}`, tZone(ui.lang, item.storageZone)));
+  meta.append(el('span', 'badge badge-cat', tCategory(ui.lang, item.category)));
   if (item.storageDetail) {
-    meta.append(el('span', 'badge badge-detail', item.storageDetail));
+    meta.append(el('span', 'badge badge-detail', tText(ui.lang, item.storageDetail)));
   }
   titleWrap.append(meta);
 
-  const statusText = level === 'empty' ? '缺貨' : level === 'low' ? '偏低' : '充足';
+  const statusText =
+    level === 'empty' ? L('statusEmpty') : level === 'low' ? L('statusLow') : L('statusOk');
   const pill = el('span', `stock-pill level-${level}`, `● ${statusText}`);
 
   top.append(titleWrap, pill);
@@ -609,14 +742,18 @@ function buildItemCardHeader(item) {
 }
 
 function buildStockMeter(item, level) {
+  const unitDisplay = tUnit(ui.lang, item.unit);
   const wrap = document.createElement('div');
   const qtyRow = el('div', 'qty-row');
   const qtyMain = el('div', 'qty-main');
   qtyMain.append(
     el('span', 'qty-num', formatQty(item.quantity)),
-    el('span', 'qty-unit', item.unit)
+    el('span', 'qty-unit', unitDisplay)
   );
-  qtyRow.append(qtyMain, el('span', 'qty-min', `警戒值 ${formatQty(item.minStock)} ${item.unit}`));
+  qtyRow.append(
+    qtyMain,
+    el('span', 'qty-min', L('minStockLabel', { min: formatQty(item.minStock), unit: unitDisplay }))
+  );
 
   const bar = el('div', 'stock-bar');
   const fill = el('div', `stock-bar-fill level-${level}`);
@@ -629,11 +766,13 @@ function buildStockMeter(item, level) {
 
 function buildFrontCard(item) {
   const { top, level } = buildItemCardHeader(item);
+  const unitDisplay = tUnit(ui.lang, item.unit);
+  const itemDisplayName = tText(ui.lang, item.name);
   const card = el('article', `item-card level-${level}`);
   card.append(top, buildStockMeter(item, level));
 
   if (item.note) {
-    card.append(el('p', 'item-note', item.note));
+    card.append(el('p', 'item-note', tText(ui.lang, item.note)));
   }
 
   const actions = el('div', 'card-actions');
@@ -641,24 +780,31 @@ function buildFrontCard(item) {
   const useBtn = el(
     'button',
     'btn btn-primary btn-checkout',
-    item.quantity <= 0 ? '已缺貨' : `− 領用 ${stepLabel} ${item.unit}`
+    item.quantity <= 0
+      ? L('outOfStockBtn')
+      : L('quickUseBtn', { step: stepLabel, unit: unitDisplay })
   );
   useBtn.type = 'button';
   useBtn.disabled = item.quantity <= 0;
   useBtn.addEventListener('click', () => {
     const res = store.useItem(item.id, item.quickStep);
     if (!res.ok) {
-      showInfoToast(res.error);
+      showInfoToast(errMsg(res));
       return;
     }
     const deltaAbs = formatQty(Math.abs(res.actualDelta));
     showUndoToast(
-      `已領用 ${item.name} −${deltaAbs} ${item.unit}（剩 ${formatQty(res.item.quantity)}）`,
+      L('usedUndoToast', {
+        name: itemDisplayName,
+        delta: deltaAbs,
+        unit: unitDisplay,
+        left: formatQty(res.item.quantity),
+      }),
       res.log.id
     );
   });
 
-  const customBtn = el('button', 'btn btn-soft btn-custom', '自訂量');
+  const customBtn = el('button', 'btn btn-soft btn-custom', L('customBtn'));
   customBtn.type = 'button';
   customBtn.disabled = item.quantity <= 0;
   customBtn.addEventListener('click', () => openCheckoutModal(item));
@@ -670,11 +816,13 @@ function buildFrontCard(item) {
 
 function buildAdminCard(item) {
   const { top, level } = buildItemCardHeader(item);
+  const unitDisplay = tUnit(ui.lang, item.unit);
+  const itemDisplayName = tText(ui.lang, item.name);
   const card = el('article', `item-card level-${level}`);
   card.append(top, buildStockMeter(item, level));
 
   if (item.note) {
-    card.append(el('p', 'item-note', item.note));
+    card.append(el('p', 'item-note', tText(ui.lang, item.note)));
   }
 
   const actions = el('div', 'admin-actions-row');
@@ -686,10 +834,13 @@ function buildAdminCard(item) {
       note: '後台快速補貨',
     });
     if (!res.ok) {
-      showInfoToast(res.error);
+      showInfoToast(errMsg(res));
       return;
     }
-    showUndoToast(`${item.name} 已補貨 +1 ${item.unit}`, res.log.id);
+    showUndoToast(
+      L('restockedToast', { name: itemDisplayName, delta: '1', unit: unitDisplay }),
+      res.log.id
+    );
   });
 
   const plus5 = el('button', 'btn btn-soft', '+5');
@@ -700,32 +851,35 @@ function buildAdminCard(item) {
       note: '後台快速補貨',
     });
     if (!res.ok) {
-      showInfoToast(res.error);
+      showInfoToast(errMsg(res));
       return;
     }
-    showUndoToast(`${item.name} 已補貨 +5 ${item.unit}`, res.log.id);
+    showUndoToast(
+      L('restockedToast', { name: itemDisplayName, delta: '5', unit: unitDisplay }),
+      res.log.id
+    );
   });
 
-  const adjustBtn = el('button', 'btn btn-admin', '補貨／盤點');
+  const adjustBtn = el('button', 'btn btn-admin', L('adjustBtn'));
   adjustBtn.type = 'button';
   adjustBtn.addEventListener('click', () => openAdjustModal(item));
 
-  const editBtn = el('button', 'btn btn-soft', '編輯');
+  const editBtn = el('button', 'btn btn-soft', L('editBtn'));
   editBtn.type = 'button';
   editBtn.addEventListener('click', () => openItemModal(item));
 
-  const delBtn = el('button', 'btn btn-danger-outline', '刪除');
+  const delBtn = el('button', 'btn btn-danger-outline', L('deleteBtn'));
   delBtn.type = 'button';
   delBtn.addEventListener('click', async () => {
     const ok = await askConfirm({
-      title: '刪除品項',
-      message: `確定刪除「${item.name}」嗎？\n刪除紀錄會保留在異動流水帳中。`,
-      confirmText: '確定刪除',
+      title: L('confirmDeleteTitle'),
+      message: L('confirmDeleteMsg', { name: itemDisplayName }),
+      confirmText: L('confirmDeleteBtn'),
       danger: true,
     });
     if (!ok) return;
     const res = store.deleteItem(item.id);
-    if (res.ok) showInfoToast(`已刪除「${item.name}」`);
+    if (res.ok) showInfoToast(L('itemDeletedToast', { name: itemDisplayName }));
   });
 
   actions.append(plus1, plus5, adjustBtn, editBtn, delBtn);
@@ -733,8 +887,8 @@ function buildAdminCard(item) {
 
   const footer = el('div', 'admin-meta-footer');
   footer.append(
-    el('span', '', `快速扣量：${formatQty(item.quickStep)} ${item.unit}`),
-    el('span', '', `更新：${formatDateTime(item.updatedAt)}`)
+    el('span', '', L('quickStepMeta', { step: formatQty(item.quickStep), unit: unitDisplay })),
+    el('span', '', L('updatedMeta', { time: formatDateTime(item.updatedAt) }))
   );
   card.append(footer);
   return card;
@@ -746,8 +900,8 @@ function renderItemGrid(container, state) {
 
   if (state.items.length === 0) {
     const empty = el('div', 'empty-state');
-    empty.append(el('p', '', '目前還沒有任何庫存品項。'));
-    const addBtn = el('button', 'btn btn-admin', '＋ 新增第一個品項');
+    empty.append(el('p', '', L('emptyInventory')));
+    const addBtn = el('button', 'btn btn-admin', L('addFirstItem'));
     addBtn.type = 'button';
     addBtn.addEventListener('click', () => {
       setMode('admin');
@@ -760,8 +914,8 @@ function renderItemGrid(container, state) {
 
   if (filtered.length === 0) {
     const empty = el('div', 'empty-state');
-    empty.append(el('p', '', '沒有符合目前篩選條件的品項。'));
-    const resetBtn = el('button', 'btn btn-soft btn-sm', '重設篩選');
+    empty.append(el('p', '', L('emptyFiltered')));
+    const resetBtn = el('button', 'btn btn-soft btn-sm', L('resetFilter'));
     resetBtn.type = 'button';
     resetBtn.addEventListener('click', () => {
       ui.search = '';
@@ -785,21 +939,19 @@ function renderItemGrid(container, state) {
 
 function buildSampleBanner() {
   const banner = el('div', 'sample-banner');
-  banner.append(
-    el('span', '', '目前顯示的是範例品項，方便先試用前台扣量與後台警示。')
-  );
-  const clearBtn = el('button', 'btn btn-soft btn-sm', '清空範例資料');
+  banner.append(el('span', '', L('sampleBannerText')));
+  const clearBtn = el('button', 'btn btn-soft btn-sm', L('clearSampleBtn'));
   clearBtn.type = 'button';
   clearBtn.addEventListener('click', async () => {
     const ok = await askConfirm({
-      title: '清空範例資料',
-      message: '確定要清空所有範例品項與紀錄，從空白開始建立嗎？',
-      confirmText: '清空範例',
+      title: L('confirmClearSampleTitle'),
+      message: L('confirmClearSampleMsg'),
+      confirmText: L('confirmClearSampleBtn'),
       danger: true,
     });
     if (!ok) return;
     store.clearAllData();
-    showInfoToast('已清空範例資料，現在可以開始新增品項！');
+    showInfoToast(L('sampleClearedToast'));
   });
   banner.append(clearBtn);
   return banner;
@@ -807,25 +959,29 @@ function buildSampleBanner() {
 
 function buildAdminActionBar(state) {
   const bar = el('div', 'action-bar');
-  const addBtn = el('button', 'btn btn-admin', '＋ 新增品項');
+  const addBtn = el('button', 'btn btn-admin', L('addItemBtn'));
   addBtn.type = 'button';
   addBtn.addEventListener('click', () => openItemModal(null));
 
   const alertCount = getAlertCount(state.items);
-  const restockCopyBtn = el('button', 'btn btn-soft', `📋 複製待補貨 (${alertCount})`);
+  const restockCopyBtn = el(
+    'button',
+    'btn btn-soft',
+    L('copyRestockBtn', { count: alertCount })
+  );
   restockCopyBtn.type = 'button';
   restockCopyBtn.addEventListener('click', async () => {
-    const text = buildRestockSummaryText(state.items);
+    const text = buildRestockSummaryText(state.items, ui.lang);
     const ok = await copyText(text);
-    showInfoToast(ok ? '已複製待補貨清單，可直接貼到群組！' : '無法自動複製，請改用 CSV 匯出。');
+    showInfoToast(ok ? L('copyRestockOk') : L('copyRestockFail'));
   });
 
-  const csvBtn = el('button', 'btn btn-soft', '📊 匯出庫存 CSV');
+  const csvBtn = el('button', 'btn btn-soft', L('exportInvCsvBtn'));
   csvBtn.type = 'button';
   csvBtn.addEventListener('click', () => {
-    const csv = buildInventoryCSV(state.items);
+    const csv = buildInventoryCSV(state.items, ui.lang);
     downloadBlob(csv, `lab-inventory-${formatDateStamp()}.csv`, 'text/csv;charset=utf-8;');
-    showInfoToast('已下載庫存清單 CSV（Excel 可直接開啟）');
+    showInfoToast(L('exportInvCsvOk'));
   });
 
   bar.append(addBtn, restockCopyBtn, csvBtn);
@@ -836,36 +992,37 @@ function renderLogsList(container, state) {
   container.textContent = '';
   const filtered = getFilteredLogs(state.logs);
   if (filtered.length === 0) {
-    container.append(el('div', 'empty-state', '目前沒有符合條件的異動紀錄。'));
+    container.append(el('div', 'empty-state', L('emptyLogs')));
     return;
   }
 
   const list = el('div', 'log-list');
   for (const log of filtered) {
-    const meta = LOG_TYPE_META[log.type] || { label: log.type, badgeClass: 'log-adjust' };
+    const meta = LOG_TYPE_META[log.type] || { badgeClass: 'log-adjust' };
+    const unitDisplay = tUnit(ui.lang, log.unit);
     const card = el('article', 'log-card');
 
     const head = el('div', 'log-head');
-    head.append(el('span', `log-badge ${meta.badgeClass}`, meta.label));
-    head.append(el('span', 'log-item', log.itemName));
+    head.append(el('span', `log-badge ${meta.badgeClass}`, tLogType(ui.lang, log.type)));
+    head.append(el('span', 'log-item', tText(ui.lang, log.itemName)));
 
     const signed = log.delta > 0 ? `+${formatQty(log.delta)}` : formatQty(log.delta);
     const deltaEl = el(
       'div',
       `log-delta ${log.delta < 0 ? 'is-neg' : log.delta > 0 ? 'is-pos' : ''}`,
-      `${signed} ${log.unit}`
+      `${signed} ${unitDisplay}`
     );
 
     const detail = el('div', 'log-detail');
     detail.append(el('span', '', formatDateTime(log.createdAt)));
     if (log.type === 'use' || log.type === 'restock' || log.type === 'adjust') {
       detail.append(
-        el('span', '', `${formatQty(log.beforeQty)} → ${formatQty(log.afterQty)} ${log.unit}`)
+        el('span', '', `${formatQty(log.beforeQty)} → ${formatQty(log.afterQty)} ${unitDisplay}`)
       );
     }
-    detail.append(el('span', '', `人員：${log.actor || '—'}`));
+    detail.append(el('span', '', L('logActorPrefix', { actor: tActor(ui.lang, log.actor) })));
     if (log.note) {
-      detail.append(el('span', '', `備註：${log.note}`));
+      detail.append(el('span', '', L('logNotePrefix', { note: tText(ui.lang, log.note) })));
     }
 
     card.append(head, deltaEl, detail);
@@ -927,25 +1084,25 @@ function render() {
   const backBtn = el(
     'button',
     'btn btn-soft btn-sm',
-    ui.lastMainMode === 'admin' ? '← 返回後台' : '← 返回前台'
+    ui.lastMainMode === 'admin' ? L('backToAdmin') : L('backToFront')
   );
   backBtn.type = 'button';
   backBtn.addEventListener('click', () => setMode(ui.lastMainMode));
-  const exportBtn = el('button', 'btn btn-soft btn-sm', '📄 匯出流水帳 CSV');
+  const exportBtn = el('button', 'btn btn-soft btn-sm', L('exportLogsCsvBtn'));
   exportBtn.type = 'button';
   exportBtn.addEventListener('click', () => {
-    const csv = buildLogsCSV(state.logs);
+    const csv = buildLogsCSV(state.logs, ui.lang);
     downloadBlob(csv, `lab-inventory-logs-${formatDateStamp()}.csv`, 'text/csv;charset=utf-8;');
-    showInfoToast('已下載異動流水帳 CSV（Excel 可直接開啟）');
+    showInfoToast(L('exportLogsCsvOk'));
   });
-  bar.append(backBtn, exportBtn, el('span', 'form-hint', `共 ${state.logs.length} 筆（保留最新 500 筆）`));
+  bar.append(backBtn, exportBtn, el('span', 'form-hint', L('logsCountHint', { count: state.logs.length })));
   appRoot.append(bar);
 
   const filterPanel = el('section', 'filter-panel');
   const searchBox = el('div', 'search-box');
   const logInput = el('input', 'search-input');
   logInput.type = 'search';
-  logInput.placeholder = '搜尋品項名稱、操作人員或備註...';
+  logInput.placeholder = L('logsSearchPlaceholder');
   logInput.value = ui.logSearch;
   logInput.addEventListener('input', () => {
     ui.logSearch = logInput.value;
@@ -959,7 +1116,7 @@ function render() {
     ui.logItem = 'ALL';
   }
   const chipStrip = el('div', 'chip-strip');
-  const allChip = el('button', `chip${ui.logItem === 'ALL' ? ' is-active' : ''}`, '全部');
+  const allChip = el('button', `chip${ui.logItem === 'ALL' ? ' is-active' : ''}`, L('all'));
   allChip.type = 'button';
   allChip.addEventListener('click', () => {
     ui.logItem = 'ALL';
@@ -967,7 +1124,11 @@ function render() {
   });
   chipStrip.append(allChip);
   for (const name of itemNames) {
-    const chip = el('button', `chip${ui.logItem === name ? ' is-active' : ''}`, name);
+    const chip = el(
+      'button',
+      `chip${ui.logItem === name ? ' is-active' : ''}`,
+      tText(ui.lang, name)
+    );
     chip.type = 'button';
     chip.addEventListener('click', () => {
       ui.logItem = name;
@@ -988,13 +1149,13 @@ function render() {
 function openCheckoutModal(item) {
   const state = store.getState();
   ui.activeCheckoutItemId = item.id;
-  checkoutItemName.textContent = item.name;
-  checkoutItemStock.textContent = `現有 ${formatQty(item.quantity)} ${item.unit}`;
+  checkoutItemName.textContent = tText(ui.lang, item.name);
+  checkoutItemStock.textContent = L('currentStock', {
+    qty: formatQty(item.quantity),
+    unit: tUnit(ui.lang, item.unit),
+  });
   checkoutAmount.value = String(item.quickStep);
-
-  // Populate required actor dropdown from admin-managed list only
   populateRequiredActorSelect(checkoutActor, state);
-
   checkoutNote.value = '';
   checkoutError.hidden = true;
   openDialog(checkoutDialog);
@@ -1004,34 +1165,43 @@ function updateAdjustPreview() {
   const state = store.getState();
   const item = state.items.find((i) => i.id === ui.activeAdjustItemId);
   if (!item) return;
+  const unitDisplay = tUnit(ui.lang, item.unit);
   const val = roundQty(adjustAmount.value);
   if (ui.adjustMode === 'restock') {
-    const after = roundQty(item.quantity + Math.max(0, val));
-    adjustPreview.textContent = `調整後庫存：${formatQty(item.quantity)} + ${formatQty(
-      Math.max(0, val)
-    )} = ${formatQty(after)} ${item.unit}`;
+    const add = Math.max(0, val);
+    const after = roundQty(item.quantity + add);
+    adjustPreview.textContent = L('adjustPreviewRestock', {
+      before: formatQty(item.quantity),
+      add: formatQty(add),
+      after: formatQty(after),
+      unit: unitDisplay,
+    });
   } else {
     const target = Math.max(0, val);
     const delta = roundQty(target - item.quantity);
     const sign = delta > 0 ? `+${formatQty(delta)}` : formatQty(delta);
-    adjustPreview.textContent = `調整後庫存：${formatQty(target)} ${item.unit}（差額 ${sign}）`;
+    adjustPreview.textContent = L('adjustPreviewSet', {
+      target: formatQty(target),
+      unit: unitDisplay,
+      delta: sign,
+    });
   }
 }
 
-function syncAdjustModeUI() {
+function syncAdjustModeUI(resetValue = true) {
   const state = store.getState();
   const item = state.items.find((i) => i.id === ui.activeAdjustItemId);
   document.querySelectorAll('[data-adjust-mode]').forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.adjustMode === ui.adjustMode);
   });
   if (ui.adjustMode === 'restock') {
-    adjustAmountLabel.textContent = '補貨數量（加到現有庫存）';
+    adjustAmountLabel.textContent = L('adjustLabelRestock');
     adjustQuickRow.hidden = false;
-    adjustAmount.value = '5';
+    if (resetValue) adjustAmount.value = '5';
   } else {
-    adjustAmountLabel.textContent = '盤點後實際庫存總數';
+    adjustAmountLabel.textContent = L('adjustLabelSet');
     adjustQuickRow.hidden = true;
-    adjustAmount.value = item ? String(item.quantity) : '0';
+    if (resetValue) adjustAmount.value = item ? String(item.quantity) : '0';
   }
   updateAdjustPreview();
 }
@@ -1040,12 +1210,15 @@ function openAdjustModal(item) {
   const state = store.getState();
   ui.activeAdjustItemId = item.id;
   ui.adjustMode = 'restock';
-  adjustItemName.textContent = item.name;
-  adjustItemStock.textContent = `現有 ${formatQty(item.quantity)} ${item.unit}`;
+  adjustItemName.textContent = tText(ui.lang, item.name);
+  adjustItemStock.textContent = L('currentStock', {
+    qty: formatQty(item.quantity),
+    unit: tUnit(ui.lang, item.unit),
+  });
   populateRequiredActorSelect(adjustActor, state);
   adjustNote.value = '';
   adjustError.hidden = true;
-  syncAdjustModeUI();
+  syncAdjustModeUI(true);
   openDialog(adjustDialog);
 }
 
@@ -1054,7 +1227,7 @@ function openItemModal(item) {
   itemError.hidden = true;
 
   if (item) {
-    itemDialogTitle.textContent = '編輯品項資料';
+    itemDialogTitle.textContent = L('itemTitleEdit');
     itemNameInput.value = item.name;
     itemCategorySelect.value = CATEGORIES.includes(item.category) ? item.category : '其他';
     itemZoneSelect.value = STORAGE_ZONES.some((z) => z.value === item.storageZone)
@@ -1067,14 +1240,14 @@ function openItemModal(item) {
     itemStepInput.value = String(item.quickStep);
     itemNoteInput.value = item.note;
   } else {
-    itemDialogTitle.textContent = '新增品項';
+    itemDialogTitle.textContent = L('itemTitleAdd');
     itemNameInput.value = '';
     itemCategorySelect.value = CATEGORIES[0];
     itemZoneSelect.value = '室溫櫃';
     itemLocationDetail.value = '';
     itemQtyWrap.hidden = false;
     itemQtyInput.value = '1';
-    itemUnitInput.value = '盒';
+    itemUnitInput.value = ui.lang === 'en' ? 'box' : '盒';
     itemMinInput.value = '2';
     itemStepInput.value = '1';
     itemNoteInput.value = '';
@@ -1087,6 +1260,13 @@ function openItemModal(item) {
 // Event bindings
 document.querySelectorAll('[data-mode-tab]').forEach((btn) => {
   btn.addEventListener('click', () => setMode(btn.dataset.modeTab));
+});
+
+langBtn.addEventListener('click', () => {
+  ui.lang = ui.lang === 'zh-TW' ? 'en' : 'zh-TW';
+  saveLang(ui.lang);
+  applyStaticTranslations();
+  render();
 });
 
 logsBtn.addEventListener('click', () => {
@@ -1115,7 +1295,7 @@ document.querySelectorAll('[data-step-target]').forEach((btn) => {
 document.querySelectorAll('[data-adjust-mode]').forEach((btn) => {
   btn.addEventListener('click', () => {
     ui.adjustMode = btn.dataset.adjustMode;
-    syncAdjustModeUI();
+    syncAdjustModeUI(true);
   });
 });
 
@@ -1127,6 +1307,7 @@ document.querySelectorAll('[data-adjust-fill]').forEach((btn) => {
 });
 
 adjustAmount.addEventListener('input', updateAdjustPreview);
+itemUnitInput.addEventListener('input', syncUnitChips);
 
 undoToastBtn.addEventListener('click', () => {
   if (!ui.undoLogId) return;
@@ -1135,9 +1316,9 @@ undoToastBtn.addEventListener('click', () => {
   undoToast.hidden = true;
   ui.undoLogId = null;
   if (res.ok) {
-    showInfoToast('已復原剛才的操作');
+    showInfoToast(L('undoOk'));
   } else {
-    showInfoToast(res.error);
+    showInfoToast(errMsg(res));
   }
 });
 
@@ -1145,13 +1326,13 @@ checkoutForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const amount = roundQty(checkoutAmount.value);
   if (amount <= 0) {
-    checkoutError.textContent = '請輸入大於 0 的領用數量';
+    checkoutError.textContent = L('checkoutQtyError');
     checkoutError.hidden = false;
     return;
   }
   const actorVal = checkoutActor.value.trim();
   if (!actorVal) {
-    checkoutError.textContent = '請先至後台新增並選擇使用人';
+    checkoutError.textContent = L('checkoutActorError');
     checkoutError.hidden = false;
     return;
   }
@@ -1161,13 +1342,17 @@ checkoutForm.addEventListener('submit', (e) => {
     note: checkoutNote.value.trim(),
   });
   if (!res.ok) {
-    checkoutError.textContent = res.error;
+    checkoutError.textContent = errMsg(res);
     checkoutError.hidden = false;
     return;
   }
   closeDialog(checkoutDialog);
   showUndoToast(
-    `已領用 ${res.item.name} −${formatQty(Math.abs(res.actualDelta))} ${res.item.unit}`,
+    L('usedShortToast', {
+      name: tText(ui.lang, res.item.name),
+      delta: formatQty(Math.abs(res.actualDelta)),
+      unit: tUnit(ui.lang, res.item.unit),
+    }),
     res.log.id
   );
 });
@@ -1176,7 +1361,7 @@ adjustForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const actorVal = adjustActor.value.trim();
   if (!actorVal) {
-    adjustError.textContent = '請先至後台新增並選擇操作人員';
+    adjustError.textContent = L('adjustActorError');
     adjustError.hidden = false;
     return;
   }
@@ -1192,16 +1377,20 @@ adjustForm.addEventListener('submit', (e) => {
   }
 
   if (!res.ok) {
-    adjustError.textContent = res.error;
+    adjustError.textContent = errMsg(res);
     adjustError.hidden = false;
     return;
   }
   closeDialog(adjustDialog);
   if (res.unchanged) {
-    showInfoToast('盤點數量與目前相同，未產生異動紀錄');
+    showInfoToast(L('adjustUnchanged'));
   } else {
     showUndoToast(
-      `${res.item.name} 已更新為 ${formatQty(res.item.quantity)} ${res.item.unit}`,
+      L('adjustDoneToast', {
+        name: tText(ui.lang, res.item.name),
+        qty: formatQty(res.item.quantity),
+        unit: tUnit(ui.lang, res.item.unit),
+      }),
       res.log.id
     );
   }
@@ -1214,14 +1403,14 @@ itemForm.addEventListener('submit', (e) => {
     category: itemCategorySelect.value,
     storageZone: itemZoneSelect.value,
     storageDetail: itemLocationDetail.value.trim(),
-    unit: itemUnitInput.value.trim() || '個',
+    unit: itemUnitInput.value.trim() || (ui.lang === 'en' ? 'ea' : '個'),
     minStock: roundQty(itemMinInput.value),
     quickStep: roundQty(itemStepInput.value) || 1,
     note: itemNoteInput.value.trim(),
   };
 
   if (!payload.name) {
-    itemError.textContent = '請輸入品項名稱';
+    itemError.textContent = L('errMissingName');
     itemError.hidden = false;
     return;
   }
@@ -1235,12 +1424,16 @@ itemForm.addEventListener('submit', (e) => {
   }
 
   if (!res.ok) {
-    itemError.textContent = res.error;
+    itemError.textContent = errMsg(res);
     itemError.hidden = false;
     return;
   }
   closeDialog(itemDialog);
-  showInfoToast(ui.editingItemId ? `已更新「${payload.name}」` : `已新增「${payload.name}」`);
+  showInfoToast(
+    ui.editingItemId
+      ? L('itemUpdatedToast', { name: payload.name })
+      : L('itemAddedToast', { name: payload.name })
+  );
 });
 
 backupBtn.addEventListener('click', () => {
@@ -1255,7 +1448,7 @@ exportJsonBtn.addEventListener('click', () => {
     `lab-inventory-backup-${formatDateStamp()}.json`,
     'application/json'
   );
-  backupFeedback.textContent = '已下載完整 JSON 備份檔，可妥善保存或傳送到其他裝置還原。';
+  backupFeedback.textContent = L('exportJsonOk');
 });
 
 importJsonInput.addEventListener('change', async () => {
@@ -1265,34 +1458,34 @@ importJsonInput.addEventListener('change', async () => {
   try {
     const text = await file.text();
     const { itemCount, logCount } = store.importBackupJSON(text);
-    backupFeedback.textContent = `匯入成功！共還原 ${itemCount} 項品項與 ${logCount} 筆流水帳紀錄。`;
+    backupFeedback.textContent = L('importJsonOk', { items: itemCount, logs: logCount });
   } catch (err) {
-    backupFeedback.textContent = `匯入失敗：${err.message || '檔案格式錯誤'}`;
+    backupFeedback.textContent = L('importJsonFail', { msg: err.message || '' });
   }
 });
 
 reloadSampleBtn.addEventListener('click', async () => {
   const ok = await askConfirm({
-    title: '重新載入範例資料',
-    message: '這會覆蓋目前的資料並重新載入範例品項，確定繼續嗎？',
-    confirmText: '重新載入',
+    title: L('confirmReloadSampleTitle'),
+    message: L('confirmReloadSampleMsg'),
+    confirmText: L('confirmReloadSampleBtn'),
     danger: false,
   });
   if (!ok) return;
   store.loadSampleData();
-  backupFeedback.textContent = '已重新載入範例資料。';
+  backupFeedback.textContent = L('reloadSampleOk');
 });
 
 clearAllBtn.addEventListener('click', async () => {
   const ok = await askConfirm({
-    title: '清空全部資料',
-    message: '確定要清空全部品項與流水帳紀錄嗎？（建議先匯出 JSON 備份）',
-    confirmText: '全部清空',
+    title: L('confirmClearAllTitle'),
+    message: L('confirmClearAllMsg'),
+    confirmText: L('confirmClearAllBtn'),
     danger: true,
   });
   if (!ok) return;
   store.clearAllData();
-  backupFeedback.textContent = '已清空所有品項與紀錄。';
+  backupFeedback.textContent = L('clearAllOk');
 });
 
 // Close dialogs when tapping backdrop
@@ -1303,6 +1496,6 @@ for (const dlg of [checkoutDialog, adjustDialog, itemDialog, backupDialog]) {
 }
 
 // Init
-initFormOptions();
+applyStaticTranslations();
 store.subscribe(() => render());
 setMode('front');
