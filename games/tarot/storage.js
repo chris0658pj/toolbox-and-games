@@ -1,8 +1,8 @@
-const PREFIX = 'tag_app:';
+const PREFIX = 'tag_app:tarot:';
 const BACKUP_VERSION = 1;
 
-function fullKey(namespace, key) {
-  return `${PREFIX}${namespace}:${key}`;
+function fullKey(key) {
+  return `${PREFIX}${key}`;
 }
 
 export function isStorageAvailable() {
@@ -16,9 +16,9 @@ export function isStorageAvailable() {
   }
 }
 
-export function getItem(namespace, key, fallback = null) {
+export function getItem(key, fallback = null) {
   try {
-    const raw = localStorage.getItem(fullKey(namespace, key));
+    const raw = localStorage.getItem(fullKey(key));
     if (raw === null) return fallback;
     return JSON.parse(raw);
   } catch {
@@ -26,38 +26,25 @@ export function getItem(namespace, key, fallback = null) {
   }
 }
 
-export function setItem(namespace, key, value) {
+export function setItem(key, value) {
   try {
-    localStorage.setItem(fullKey(namespace, key), JSON.stringify(value));
+    localStorage.setItem(fullKey(key), JSON.stringify(value));
     return true;
   } catch {
     return false;
   }
 }
 
-export function removeItem(namespace, key) {
+export function removeItem(key) {
   try {
-    localStorage.removeItem(fullKey(namespace, key));
+    localStorage.removeItem(fullKey(key));
     return true;
   } catch {
     return false;
   }
 }
 
-export function countKeys() {
-  let count = 0;
-  try {
-    for (let i = 0; i < localStorage.length; i += 1) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith(PREFIX)) count += 1;
-    }
-  } catch {
-    return 0;
-  }
-  return count;
-}
-
-export function exportAll() {
+export function exportBackup() {
   const data = {};
   for (let i = 0; i < localStorage.length; i += 1) {
     const key = localStorage.key(i);
@@ -66,22 +53,23 @@ export function exportAll() {
     }
   }
   return {
-    app: 'toolbox-and-games',
+    app: 'tarot',
     version: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
     data,
   };
 }
 
-export function importAll(jsonString) {
+export function importBackup(jsonString) {
   const parsed = JSON.parse(jsonString);
-  if (
-    !parsed ||
-    typeof parsed !== 'object' ||
-    parsed.app !== 'toolbox-and-games' ||
-    !parsed.data ||
-    typeof parsed.data !== 'object'
-  ) {
+  const validApp =
+    parsed &&
+    typeof parsed === 'object' &&
+    (parsed.app === 'tarot' || parsed.app === 'toolbox-and-games') &&
+    parsed.data &&
+    typeof parsed.data === 'object';
+
+  if (!validApp) {
     throw new Error('備份檔格式不正確');
   }
 

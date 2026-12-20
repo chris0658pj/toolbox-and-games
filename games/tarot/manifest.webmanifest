@@ -1,14 +1,14 @@
 {
-  "name": "小工具與遊戲",
-  "short_name": "工具與遊戲",
-  "description": "專為手機與 iPad 打造的離線小工具與休閒遊戲盒",
+  "name": "塔羅牌占卜",
+  "short_name": "塔羅占卜",
+  "description": "22 張大阿爾克那・直覺抽牌、正逆位深度解讀與離線占卜紀錄",
   "lang": "zh-Hant-TW",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
+  "background_color": "#0b1024",
+  "theme_color": "#0b1024",
   "icons": [
     {
       "src": "./icons/icon-192.png",

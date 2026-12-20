@@ -8,7 +8,7 @@ export function initPWA({ onStatusChange, onUpdateAvailable } = {}) {
     if (!navigator.onLine) {
       onStatusChange({
         state: 'offline',
-        label: swReady ? '離線模式（已快取）' : '離線模式',
+        label: swReady ? '離線模式' : '離線中',
         swReady,
       });
       return;
@@ -17,7 +17,7 @@ export function initPWA({ onStatusChange, onUpdateAvailable } = {}) {
       onStatusChange({ state: 'ready', label: '離線就緒', swReady: true });
       return;
     }
-    onStatusChange({ state: 'checking', label: '僅預覽模式', swReady: false });
+    onStatusChange({ state: 'checking', label: '連線預覽', swReady: false });
   };
 
   window.addEventListener('online', emitStatus);

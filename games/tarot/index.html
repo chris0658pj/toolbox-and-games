@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0b1024" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <meta name="apple-mobile-web-app-title" content="塔羅占卜" />
+    <meta
+      name="description"
+      content="22 張大阿爾克那・直覺抽牌、正逆位深度解讀與離線占卜紀錄"
+    />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+    <link rel="stylesheet" href="./styles.css" />
+    <title>塔羅牌占卜</title>
+  </head>
+  <body>
+    <div class="tarot-shell">
+      <header class="tarot-header">
+        <div class="tarot-brand">
+          <img
+            src="./icons/icon.svg"
+            alt=""
+            class="tarot-brand-icon"
+            width="40"
+            height="40"
+          />
+          <div class="tarot-brand-text">
+            <h1>塔羅牌占卜</h1>
+            <p class="tarot-brand-sub">22 張大阿爾克那</p>
+          </div>
+        </div>
+        <div class="tarot-header-actions">
+          <span
+            id="status-pill"
+            class="status-pill"
+            role="status"
+            aria-live="polite"
+            data-state="checking"
+          >
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="status-text">檢查中…</span>
+          </span>
+          <button
+            id="sound-btn"
+            class="header-icon-btn"
+            type="button"
+            aria-label="切換音效"
+            title="切換音效"
+          >
+            🔊
+          </button>
+          <button
+            id="backup-btn"
+            class="header-icon-btn"
+            type="button"
+            aria-label="備份與還原紀錄"
+            title="備份與還原紀錄"
+          >
+            備份
+          </button>
+        </div>
+      </header>
+
+      <main id="tarot-root" class="tarot-main"></main>
+
+      <div id="update-toast" class="update-toast" role="alert" hidden>
+        <span>已有新版本可用</span>
+        <button id="update-reload-btn" class="toast-btn" type="button">
+          立即更新
+        </button>
+      </div>
+    </div>
+
+    <dialog id="backup-dialog" class="dialog">
+      <div class="dialog-header">
+        <h2>占卜紀錄備份與還原</h2>
+        <button
+          id="dialog-close-btn"
+          class="header-icon-btn"
+          type="button"
+          aria-label="關閉"
+        >
+          ✕
+        </button>
+      </div>
+      <p class="dialog-desc">
+        你的占卜紀錄、抽牌統計與偏好設定皆僅儲存在這台裝置本機，可隨時匯出 JSON
+        備份檔，或透過 AirDrop / 檔案 App 轉移還原。
+      </p>
+      <div class="dialog-actions">
+        <button id="export-btn" class="tarot-btn tarot-btn-primary" type="button">
+          匯出備份檔
+        </button>
+        <label class="tarot-btn file-label">
+          匯入還原
+          <input id="import-input" type="file" accept="application/json,.json" hidden />
+        </label>
+      </div>
+      <p id="backup-feedback" class="backup-feedback" role="status"></p>
+    </dialog>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
