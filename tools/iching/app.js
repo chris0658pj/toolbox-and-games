@@ -61,8 +61,7 @@ function tossThreeCoins() {
     secureRandomInt(2) === 1 ? 3 : 2,
     secureRandomInt(2) === 1 ? 3 : 2,
   ];
-  const sum = coins[0] + coins[1] + coins[2];
-  return { coins, sum };
+  return { coins, sum: coins[0] + coins[1] + coins[2] };
 }
 
 function el(tag, className, text) {
@@ -75,7 +74,6 @@ function el(tag, className, text) {
 function formatDate(iso) {
   try {
     return new Date(iso).toLocaleString('zh-TW', {
-      year: 'numeric',
       month: '2-digit',
       day: '2-digit',
       hour: '2-digit',
@@ -90,9 +88,7 @@ let coinSvgUid = 0;
 function renderCoinSVG(face) {
   coinSvgUid += 1;
   const gId = `coin-g-${coinSvgUid}`;
-  const isHead = face === 3;
-  if (isHead) {
-    // 正面（文字面：乾隆通寶 = 陽 3）
+  if (face === 3) {
     return `<svg viewBox="0 0 120 120" class="ic-coin-svg" role="img" aria-label="銅錢正面（陽）">
       <defs>
         <radialGradient id="${gId}" cx="38%" cy="32%" r="70%">
@@ -110,7 +106,6 @@ function renderCoinSVG(face) {
       <text x="27" y="66" text-anchor="middle" fill="#3a280a" font-family="Georgia, serif" font-size="16" font-weight="700">寶</text>
     </svg>`;
   }
-  // 反面（祥雲紋 = 陰 2）
   return `<svg viewBox="0 0 120 120" class="ic-coin-svg" role="img" aria-label="銅錢反面（陰）">
     <defs>
       <radialGradient id="${gId}" cx="38%" cy="32%" r="70%">
@@ -129,7 +124,7 @@ function renderCoinSVG(face) {
   </svg>`;
 }
 
-function renderHexStack(linesData, { compact = false, movingSet = null } = {}) {
+function renderHexStack(linesData, { compact = false } = {}) {
   const stack = el('div', compact ? 'ic-mini-stack' : 'ic-hex-stack');
   for (let i = 0; i < 6; i += 1) {
     const info = linesData[i];
@@ -139,12 +134,9 @@ function renderHexStack(linesData, { compact = false, movingSet = null } = {}) {
       row.append(el('span', 'ic-line-lbl', info ? info.label : POS_SHORT[i]));
     }
 
-    const isMoving = info
-      ? Boolean(info.isMoving || (movingSet && movingSet.has(i)))
-      : false;
     const bar = el(
       'div',
-      `ic-line-bar${!info ? ' is-placeholder' : ''}${isMoving ? ' is-moving' : ''}`
+      `ic-line-bar${!info ? ' is-placeholder' : ''}${info && info.isMoving ? ' is-moving' : ''}`
     );
 
     if (!info || info.isYang) {
@@ -155,11 +147,9 @@ function renderHexStack(linesData, { compact = false, movingSet = null } = {}) {
     row.append(bar);
 
     if (!compact) {
-      let markText = '';
-      if (info && info.isMoving) {
-        markText = info.isYang ? '○' : '✕';
-      }
-      row.append(el('span', 'ic-line-mark', markText));
+      row.append(
+        el('span', 'ic-line-mark', info && info.isMoving ? (info.isYang ? '○' : '✕') : '')
+      );
     }
 
     stack.append(row);
@@ -232,21 +222,22 @@ function selectElementText(node) {
       selection.addRange(range);
     }
   } catch {
-    // ignore selection errors
+    // ignore
   }
 }
 
 const savedPrefs = storage.getItem('prefs', {}) || {};
 const state = {
   activeTab: 'cast', // cast | library | history
+  resultSubTab: 'overview', // overview | aspects | lines
   question: '',
   soundEnabled: savedPrefs.soundEnabled !== false,
   shakeEnabled: false,
   shakeStatus: '',
   isTossing: false,
   lastCoins: [3, 2, 3],
-  lastTossSummary: '輕按「擲銅錢」或開啟「搖一搖」開始起卦',
-  lineValues: [], // length 0..6
+  lastTossSummary: '輕按「擲銅錢」或搖動手機',
+  lineValues: [],
   castId: null,
   castTime: null,
   savedCastId: null,
@@ -345,19 +336,19 @@ function resetCast() {
   }
   state.isTossing = false;
   state.lineValues = [];
+  state.resultSubTab = 'overview';
   state.castId = null;
   state.castTime = null;
   state.savedCastId = null;
   state.lastCoins = [3, 2, 3];
-  state.lastTossSummary = '輕按「擲銅錢」或開啟「搖一搖」開始起卦';
+  state.lastTossSummary = '輕按「擲銅錢」或搖動手機';
   state.feedback = '';
   state.feedbackWarn = false;
   render();
 }
 
 function tossOnce() {
-  if (state.isTossing) return;
-  if (state.lineValues.length >= 6) return;
+  if (state.isTossing || state.lineValues.length >= 6) return;
 
   if (!state.castId) {
     state.castId = `${Date.now()}-${secureRandomInt(999999)}`;
@@ -382,20 +373,17 @@ function tossOnce() {
     tossTimer = null;
     state.isTossing = false;
     state.lineValues.push(sum);
-    const readingSoFar =
-      state.lineValues.length === 6 ? computeReading(state.lineValues) : null;
     const heads = coins.filter((v) => v === 3).length;
-    const tails = 3 - heads;
-    const lineIdx = state.lineValues.length - 1;
     const typeMap = {
       6: '老陰（動 ✕）',
       7: '少陽',
       8: '少陰',
       9: '老陽（動 ○）',
     };
-    state.lastTossSummary = `${POS_SHORT[lineIdx]}：${heads} 正 ${tails} 反 → ${typeMap[sum]}`;
-    if (readingSoFar) {
+    state.lastTossSummary = `${POS_SHORT[state.lineValues.length - 1]}：${heads}正${3 - heads}反 → ${typeMap[sum]}`;
+    if (state.lineValues.length === 6) {
       sound.playComplete();
+      state.resultSubTab = 'overview';
       state.castTime = new Date().toISOString();
     }
     render();
@@ -420,7 +408,7 @@ function castAllAtOnce() {
       state.lineValues.push(sum);
     }
     state.castTime = new Date().toISOString();
-    state.lastTossSummary = '六爻已成，卦象已排出。';
+    state.resultSubTab = 'overview';
     sound.playComplete();
     render();
   }, 620);
@@ -439,10 +427,11 @@ function handleDeviceMotion(event) {
     const acc = event.accelerationIncludingGravity;
     if (!acc || (acc.x === null && acc.y === null && acc.z === null)) return;
     if (prevAccel) {
-      const dx = (acc.x || 0) - prevAccel.x;
-      const dy = (acc.y || 0) - prevAccel.y;
-      const dz = (acc.z || 0) - prevAccel.z;
-      mag = Math.hypot(dx, dy, dz);
+      mag = Math.hypot(
+        (acc.x || 0) - prevAccel.x,
+        (acc.y || 0) - prevAccel.y,
+        (acc.z || 0) - prevAccel.z
+      );
     }
     prevAccel = { x: acc.x || 0, y: acc.y || 0, z: acc.z || 0 };
     if (mag < 16) return;
@@ -465,7 +454,7 @@ async function toggleShakeSensor() {
   }
 
   if (typeof window.DeviceMotionEvent === 'undefined') {
-    state.shakeStatus = '此裝置或瀏覽器不支援動作感測器，請改用按鈕擲幣。';
+    state.shakeStatus = '此裝置不支援搖晃感測，請用按鈕擲幣。';
     render();
     return;
   }
@@ -474,65 +463,63 @@ async function toggleShakeSensor() {
     if (typeof window.DeviceMotionEvent.requestPermission === 'function') {
       const permission = await window.DeviceMotionEvent.requestPermission();
       if (permission !== 'granted') {
-        state.shakeStatus = '未允許動作感測權限，請改用按鈕擲幣，或在 Safari 設定重新允許。';
+        state.shakeStatus = '未允許感測權限，請改用按鈕擲幣。';
         render();
         return;
       }
     }
     state.shakeEnabled = true;
-    state.shakeStatus = '搖一搖已開啟！輕搖手機即可擲出下一爻。';
+    state.shakeStatus = '搖一搖已開啟，輕搖手機即可擲出下一爻。';
     prevAccel = null;
     window.addEventListener('devicemotion', handleDeviceMotion);
   } catch {
-    state.shakeStatus = '無法啟用動作感測器，請改用按鈕擲幣。';
+    state.shakeStatus = '無法啟用感測器，請改用按鈕擲幣。';
   }
   render();
 }
 
 function saveCurrentCast(reading) {
   if (state.savedCastId === state.castId) {
-    state.feedback = '這個卦例已經儲存過囉。';
+    state.feedback = '已儲存過此卦例。';
     state.feedbackWarn = false;
     render();
     return;
   }
-  const rec = {
+  const history = getHistory();
+  history.unshift({
     id: state.castId,
     createdAt: state.castTime || new Date().toISOString(),
     question: state.question.trim(),
     lineValues: [...state.lineValues],
     primaryName: reading.primary.fullName,
     relatingName: reading.relating ? reading.relating.fullName : null,
-  };
-  const history = getHistory();
-  history.unshift(rec);
+  });
   setHistory(history);
   state.savedCastId = state.castId;
-  state.feedback = '已儲存至本機卦例紀錄！';
+  state.feedback = '已儲存至本機紀錄。';
   state.feedbackWarn = false;
   render();
 }
 
-function buildAIActionsBlock(reading, question, castTime) {
+function buildAIQuickBar(reading, question, castTime) {
   const prompt = buildAIPrompt(reading, question, castTime);
-  const aiBox = el('div', 'ic-ai-box');
-  aiBox.append(
-    el('h3', 'ic-heading', '✨ 交給 AI 深度解卦'),
-    el(
-      'p',
-      'ic-subtext',
-      '已整理成精簡解卦提示詞，讓 AI 不重複基本卦象，直接針對你的問題給白話重點與建議。'
-    )
-  );
+  const bar = el('div', 'ic-ai-bar');
 
-  const btnRow = el('div', 'ic-actions');
+  const head = el('div', 'ic-ai-head');
+  head.append(
+    el('h3', 'ic-heading', '✨ AI 白話解卦'),
+    el('span', 'ic-gua-sub', '不重複卦象，直接說重點')
+  );
+  bar.append(head);
+
+  const grid = el('div', 'ic-ai-grid');
   const noteEl = el('p', 'ic-feedback');
   const promptPre = el('pre', 'ic-prompt-preview', prompt);
 
   function showGeminiLink(prefixText, isWarn = false) {
     noteEl.dataset.warn = String(isWarn);
     noteEl.textContent = prefixText;
-    const link = el('a', '', ' 點此開啟 Gemini ↗');
+    const link = el('a', '', ' 開啟 Gemini ↗');
     link.href = 'https://gemini.google.com/app';
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
@@ -541,30 +528,26 @@ function buildAIActionsBlock(reading, question, castTime) {
     noteEl.append(link);
   }
 
-  // ChatGPT deep-link (supports ?q=)
-  const gptBtn = el('button', 'ic-btn ic-btn-primary', '🤖 前往 ChatGPT 解卦');
+  const gptBtn = el('button', 'ic-btn ic-btn-primary', '🤖 ChatGPT');
   gptBtn.type = 'button';
   gptBtn.addEventListener('click', () => {
     const copied = copyTextSync(prompt);
-    const url = `https://chatgpt.com/?q=${encodeURIComponent(prompt)}`;
-    window.open(url, '_blank', 'noopener,noreferrer');
+    window.open(`https://chatgpt.com/?q=${encodeURIComponent(prompt)}`, '_blank', 'noopener,noreferrer');
     noteEl.dataset.warn = 'false';
     noteEl.textContent = copied
-      ? '已開啟 ChatGPT 並預填（同時複製）解卦提示詞。'
-      : '已開啟 ChatGPT 並預填解卦提示詞。';
+      ? '已開啟 ChatGPT 並預填提示詞（已同步複製）。'
+      : '已開啟 ChatGPT 並預填提示詞。';
   });
 
-  // Gemini handoff (sync copy first, async fallback, never jump empty-handed)
-  const geminiBtn = el('button', 'ic-btn', '✨ 複製並前往 Gemini');
+  const geminiBtn = el('button', 'ic-btn', '✨ 複製→Gemini');
   geminiBtn.type = 'button';
   geminiBtn.addEventListener('click', async () => {
     if (copyTextSync(prompt)) {
       noteEl.dataset.warn = 'false';
-      noteEl.textContent = '已複製解卦提示詞，進入 Gemini 後貼上送出即可！';
+      noteEl.textContent = '已複製提示詞，進 Gemini 貼上送出即可！';
       window.open('https://gemini.google.com/app', '_blank', 'noopener,noreferrer');
       return;
     }
-
     let copiedAsync = false;
     if (navigator.clipboard && navigator.clipboard.writeText) {
       try {
@@ -574,160 +557,74 @@ function buildAIActionsBlock(reading, question, castTime) {
         copiedAsync = false;
       }
     }
-
     if (copiedAsync) {
-      showGeminiLink('已複製解卦提示詞！');
+      showGeminiLink('已複製提示詞！');
       window.open('https://gemini.google.com/app', '_blank', 'noopener,noreferrer');
     } else {
       selectElementText(promptPre);
-      showGeminiLink('無法自動複製，已幫你選取下方提示詞，請複製後再開啟 Gemini。', true);
+      showGeminiLink('無法自動複製，已選取下方提示詞，請複製後再', true);
     }
   });
 
-  // iOS Share Sheet / Shortcuts (for Apple Intelligence)
-  const shareBtn = el('button', 'ic-btn', '🍎 系統分享／捷徑');
+  const shareBtn = el('button', 'ic-btn', '🍎 分享／捷徑');
   shareBtn.type = 'button';
   shareBtn.addEventListener('click', async () => {
     if (typeof navigator.share === 'function') {
       try {
-        await navigator.share({ title: '金錢卦解卦提示詞', text: prompt });
+        await navigator.share({ title: '金錢卦解卦', text: prompt });
         noteEl.dataset.warn = 'false';
-        noteEl.textContent = '已開啟系統分享選單，可傳送給 iOS 捷徑（Apple Intelligence）或其他 App。';
+        noteEl.textContent = '已開啟系統分享選單。';
       } catch (err) {
         if (err && err.name !== 'AbortError') {
           const ok = await copyText(prompt);
           noteEl.dataset.warn = String(!ok);
-          noteEl.textContent = ok
-            ? '已改為複製提示詞至剪貼簿。'
-            : '無法自動複製，請選取下方提示詞手動複製。';
+          noteEl.textContent = ok ? '已改為複製提示詞。' : '請手動選取下方提示詞。';
           if (!ok) selectElementText(promptPre);
         }
       }
     } else {
       const ok = await copyText(prompt);
       noteEl.dataset.warn = String(!ok);
-      noteEl.textContent = ok
-        ? '此瀏覽器不支援系統分享，已複製解卦提示詞。'
-        : '無法自動複製，請選取下方提示詞手動複製。';
+      noteEl.textContent = ok ? '已複製提示詞。' : '請手動選取下方提示詞。';
       if (!ok) selectElementText(promptPre);
     }
   });
 
-  // Plain copy
-  const copyBtn = el('button', 'ic-btn', '📋 複製提示詞');
+  const copyBtn = el('button', 'ic-btn', '📋 複製');
   copyBtn.type = 'button';
   copyBtn.addEventListener('click', async () => {
     const ok = await copyText(prompt);
     noteEl.dataset.warn = String(!ok);
-    noteEl.textContent = ok
-      ? '已複製精簡解卦提示詞！'
-      : '無法自動複製，已幫你選取下方提示詞，請手動複製。';
+    noteEl.textContent = ok ? '已複製精簡提示詞！' : '無法自動複製，已選取下方提示詞。';
     if (!ok) selectElementText(promptPre);
   });
 
-  btnRow.append(gptBtn, geminiBtn, shareBtn, copyBtn);
-  aiBox.append(btnRow, noteEl);
+  grid.append(gptBtn, geminiBtn, shareBtn, copyBtn);
+  bar.append(grid, noteEl);
 
   const details = el('details', 'ic-prompt-details');
-  details.open = true;
-  details.append(el('summary', '', '即將傳給 AI 的提示詞'));
+  details.open = false;
+  details.append(el('summary', '', '檢視提示詞內容'));
   details.append(promptPre);
-  aiBox.append(details);
+  bar.append(details);
 
-  return aiBox;
+  return bar;
 }
 
-function renderReadingSection(reading, showAI = true, questionText = state.question, castTime = state.castTime || new Date()) {
-  const wrap = document.createElement('div');
-  wrap.style.display = 'flex';
-  wrap.style.flexDirection = 'column';
-  wrap.style.gap = '14px';
-
-  // Primary / Relating / Nuclear summary cards
-  const grid = el('div', 'ic-result-grid');
-  const buildCard = (role, hex, isPrimary = false) => {
-    const card = el('div', `ic-gua-card${isPrimary ? ' is-primary' : ''}`);
-    card.append(
-      el('span', 'ic-gua-role', role),
-      el('h3', 'ic-gua-name', hex.fullName),
-      renderHexStack(hexagramToLines(hex), { compact: true }),
-      el(
-        'span',
-        'ic-gua-sub',
-        `第 ${hex.number} 卦｜${TRIGRAMS[hex.upper].nature}上${TRIGRAMS[hex.lower].nature}下`
-      ),
-      el('span', 'ic-seal', hex.luck)
-    );
-    return card;
-  };
-
-  grid.append(buildCard('本卦（當下現況）', reading.primary, true));
-  if (reading.relating) {
-    grid.append(buildCard('變卦（後續趨勢）', reading.relating));
-  } else {
-    const stillCard = el('div', 'ic-gua-card');
-    stillCard.append(
-      el('span', 'ic-gua-role', '變卦'),
-      el('h3', 'ic-gua-name', '靜卦'),
-      el('span', 'ic-gua-sub', '六爻皆靜，無動爻'),
-      el('span', 'ic-gua-sub', '專注參詳本卦卦辭即可')
-    );
-    grid.append(stillCard);
-  }
-  grid.append(buildCard('互卦（內在脈絡）', reading.nuclear));
-  wrap.append(grid);
-
-  wrap.append(el('div', 'ic-rule-box', `斷卦重點：${reading.movingRule}`));
-
-  const aspects = el('div', 'ic-aspect-grid');
-  const sections = [
-    ['傳統卦辭', reading.primary.judgement],
-    ['白話總論', reading.primary.summary],
-    ['事業與決策', reading.primary.career],
-    ['感情與人際', reading.primary.love],
-    ['核心心法', reading.primary.advice],
-  ];
-  if (reading.relating) {
-    sections.push([
-      `變卦趨勢｜${reading.relating.fullName}`,
-      `${reading.relating.summary} ${reading.relating.advice}`,
-    ]);
-  }
-  for (const [title, body] of sections) {
-    const box = el('div', 'ic-aspect');
-    box.append(el('h4', '', title), el('p', '', body));
-    aspects.append(box);
-  }
-  wrap.append(aspects);
-
-  if (showAI) {
-    wrap.append(buildAIActionsBlock(reading, questionText, castTime));
-  }
-
-  return wrap;
-}
-
-function renderCastTab() {
+function renderCastingScreen() {
   const panel = el('div', 'ic-panel');
-  const done = state.lineValues.length === 6;
-  const reading = done ? computeReading(state.lineValues) : null;
-
-  panel.append(
-    el('h2', 'ic-heading', '默念所問，擲幣六次成卦'),
-    el('p', 'ic-subtext', '三枚古銅錢依傳統「字面陽 3、背紋陰 2」計數，由初爻往上依序排出本卦、互卦與變卦。')
-  );
 
   const input = el('input', 'ic-input');
   input.type = 'text';
   input.maxLength = 120;
-  input.placeholder = '寫下心中所問之事（選填，會自動帶入 AI 解卦提示詞）';
+  input.placeholder = '默念並寫下所問之事（選填）';
   input.value = state.question;
   input.addEventListener('input', () => {
     state.question = input.value;
   });
   panel.append(input);
 
-  const chips = el('div', 'ic-chip-row');
+  const chips = el('div', 'ic-chip-row is-scroll');
   for (const q of SAMPLE_QUESTIONS) {
     const btn = el('button', `ic-chip${state.question === q ? ' is-active' : ''}`, q);
     btn.type = 'button';
@@ -740,90 +637,104 @@ function renderCastTab() {
   }
   panel.append(chips);
 
-  const castLayout = el('div', 'ic-cast-layout');
+  const stage = el('div', 'ic-cast-stage');
   const arena = el('div', 'ic-coin-arena');
-
   const coinsRow = el('div', `ic-coins-row${state.isTossing ? ' is-tossing' : ''}`);
   for (const face of state.lastCoins) {
     const wrap = el('div', 'ic-coin-wrap');
     wrap.innerHTML = renderCoinSVG(face);
     coinsRow.append(wrap);
   }
-  arena.append(coinsRow);
-  arena.append(el('div', 'ic-last-toss', state.lastTossSummary));
+  arena.append(coinsRow, el('div', 'ic-last-toss', state.lastTossSummary));
 
-  const actionRow = el('div', 'ic-actions');
-  if (!done) {
-    const nextLabel = `🪙 擲第 ${state.lineValues.length + 1} 爻（${POS_SHORT[state.lineValues.length]}）`;
-    const tossBtn = el('button', 'ic-btn ic-btn-primary', nextLabel);
-    tossBtn.type = 'button';
-    tossBtn.disabled = state.isTossing;
-    tossBtn.addEventListener('click', tossOnce);
+  const hexBox = el('div', 'ic-hex-box');
+  hexBox.append(el('h3', 'ic-hex-title', `已成 ${state.lineValues.length} / 6 爻`));
+  hexBox.append(
+    renderHexStack(
+      state.lineValues.map((value, index) => ({
+        index,
+        value,
+        isYang: value === 7 || value === 9,
+        isMoving: value === 6 || value === 9,
+        label: POS_SHORT[index],
+      }))
+    )
+  );
+  hexBox.append(el('span', 'ic-gua-sub', '初爻 → 上爻'));
 
-    const allBtn = el('button', 'ic-btn', '⚡ 一鍵搖完');
-    allBtn.type = 'button';
-    allBtn.disabled = state.isTossing;
-    allBtn.addEventListener('click', castAllAtOnce);
+  stage.append(arena, hexBox);
+  panel.append(stage);
 
-    actionRow.append(tossBtn, allBtn);
-  } else {
-    const saveBtn = el('button', 'ic-btn ic-btn-primary', '💾 儲存卦例');
-    saveBtn.type = 'button';
-    saveBtn.addEventListener('click', () => saveCurrentCast(reading));
+  const controls = el('div', 'ic-cast-controls');
+  const tossBtn = el(
+    'button',
+    'ic-btn ic-btn-primary',
+    `🪙 擲第 ${state.lineValues.length + 1} 爻（${POS_SHORT[state.lineValues.length]}）`
+  );
+  tossBtn.type = 'button';
+  tossBtn.disabled = state.isTossing;
+  tossBtn.addEventListener('click', tossOnce);
 
-    const resetBtn = el('button', 'ic-btn ic-btn-vermilion', '重新起卦');
-    resetBtn.type = 'button';
-    resetBtn.addEventListener('click', resetCast);
+  const allBtn = el('button', 'ic-btn', '⚡ 一鍵成卦');
+  allBtn.type = 'button';
+  allBtn.disabled = state.isTossing;
+  allBtn.addEventListener('click', castAllAtOnce);
 
-    actionRow.append(saveBtn, resetBtn);
-  }
-  arena.append(actionRow);
-
-  const shakeBar = el('div', 'ic-shake-bar');
   const shakeBtn = el(
     'button',
     `ic-btn ic-btn-shake${state.shakeEnabled ? ' is-active' : ''}`,
-    state.shakeEnabled ? '📳 搖一搖感測：開啟中' : '📳 開啟搖一搖起卦'
+    state.shakeEnabled ? '📳 感測開' : '📳 搖一搖'
   );
   shakeBtn.type = 'button';
   shakeBtn.addEventListener('click', toggleShakeSensor);
-  shakeBar.append(shakeBtn);
 
-  if (!done && state.lineValues.length > 0) {
-    const clearBtn = el('button', 'ic-btn', '重置');
-    clearBtn.type = 'button';
-    clearBtn.addEventListener('click', resetCast);
-    shakeBar.append(clearBtn);
+  controls.append(tossBtn, allBtn, shakeBtn);
+  panel.append(controls);
+
+  if (state.lineValues.length > 0 || state.shakeStatus) {
+    const foot = el('div', 'ic-result-topbar');
+    foot.append(el('span', 'ic-subtext', state.shakeStatus || '三枚銅錢：字面陽 3、背紋陰 2'));
+    if (state.lineValues.length > 0) {
+      const clr = el('button', 'ic-btn is-sm', '重置');
+      clr.type = 'button';
+      clr.addEventListener('click', resetCast);
+      foot.append(clr);
+    }
+    panel.append(foot);
   }
-  arena.append(shakeBar);
 
-  if (state.shakeStatus) {
-    arena.append(el('p', 'ic-subtext', state.shakeStatus));
+  return panel;
+}
+
+function renderRowItem(title, body) {
+  const item = el('div', 'ic-row-item');
+  item.append(el('h4', '', title), el('p', '', body));
+  return item;
+}
+
+function renderResultScreen(reading) {
+  const panel = el('div', 'ic-panel');
+
+  // Top bar
+  const topbar = el('div', 'ic-result-topbar');
+  const backBtn = el('button', 'ic-btn is-sm', '← 重新起卦');
+  backBtn.type = 'button';
+  backBtn.addEventListener('click', resetCast);
+
+  const saveBtn = el(
+    'button',
+    'ic-btn is-sm ic-btn-primary',
+    state.savedCastId === state.castId ? '✓ 已儲存' : '💾 儲存卦例'
+  );
+  saveBtn.type = 'button';
+  saveBtn.addEventListener('click', () => saveCurrentCast(reading));
+
+  topbar.append(backBtn, saveBtn);
+  panel.append(topbar);
+
+  if (state.question.trim()) {
+    panel.append(el('div', 'ic-question-pill', `問：${state.question.trim()}`));
   }
-
-  // Right column: live stacked hexagram
-  const hexBox = el('div', 'ic-hex-box');
-  hexBox.append(
-    el('h3', 'ic-hex-title', reading ? `本卦・${reading.primary.fullName}` : `卦象累積（${state.lineValues.length}/6）`)
-  );
-  const partialLines = state.lineValues.map((value, index) => {
-    const isYang = value === 7 || value === 9;
-    const isMoving = value === 6 || value === 9;
-    return {
-      index,
-      value,
-      isYang,
-      isMoving,
-      label: POS_SHORT[index],
-    };
-  });
-  hexBox.append(renderHexStack(partialLines));
-  hexBox.append(
-    el('span', 'ic-gua-sub', '（由下往上排列：初爻 → 上爻）')
-  );
-
-  castLayout.append(arena, hexBox);
-  panel.append(castLayout);
 
   if (state.feedback) {
     const fb = el('p', 'ic-feedback', state.feedback);
@@ -831,35 +742,112 @@ function renderCastTab() {
     panel.append(fb);
   }
 
-  if (reading) {
-    panel.append(renderReadingSection(reading, true));
+  // Horizontal Hero Strip: 本卦 → 變卦 + 互卦 footer
+  const hero = el('div', 'ic-hero-strip');
+  const pair = el('div', `ic-hero-pair${reading.relating ? '' : ' is-single'}`);
+
+  const makeHeroItem = (role, hex) => {
+    const item = el('div', 'ic-hero-item');
+    item.append(
+      el('span', 'ic-gua-role', role),
+      renderHexStack(hexagramToLines(hex), { compact: true }),
+      el('h2', 'ic-gua-name', hex.fullName),
+      el('span', 'ic-gua-sub', `第${hex.number}卦・${TRIGRAMS[hex.upper].nature}上${TRIGRAMS[hex.lower].nature}下`),
+      el('span', 'ic-seal', hex.luck)
+    );
+    return item;
+  };
+
+  pair.append(makeHeroItem(reading.relating ? '本卦' : '本卦（靜卦）', reading.primary));
+  if (reading.relating) {
+    pair.append(el('span', 'ic-hero-arrow', '→'));
+    pair.append(makeHeroItem('變卦', reading.relating));
   }
+  hero.append(pair);
+
+  const foot = el('div', 'ic-hero-foot');
+  foot.append(
+    el('span', '', `互卦：第 ${reading.nuclear.number} 卦・${reading.nuclear.fullName}`),
+    el('span', '', `動爻：${reading.movingIndices.length > 0 ? reading.movingIndices.map((i) => reading.lines[i].label).join('、') : '無'}`)
+  );
+  hero.append(foot);
+  panel.append(hero);
+
+  // Segmented Detail Sub-tabs
+  const subtabs = el('div', 'ic-subtabs');
+  for (const t of [
+    { id: 'overview', label: '總覽' },
+    { id: 'aspects', label: '事業・感情' },
+    { id: 'lines', label: '六爻明細' },
+  ]) {
+    const b = el('button', `ic-subtab${state.resultSubTab === t.id ? ' is-active' : ''}`, t.label);
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      state.resultSubTab = t.id;
+      render();
+    });
+    subtabs.append(b);
+  }
+  panel.append(subtabs);
+
+  const card = el('div', 'ic-reading-card');
+  if (state.resultSubTab === 'overview') {
+    card.append(
+      el('div', 'ic-rule-line', reading.movingRule),
+      renderRowItem('傳統卦辭', reading.primary.judgement),
+      renderRowItem('白話總論', reading.primary.summary),
+      renderRowItem('核心心法', reading.primary.advice)
+    );
+  } else if (state.resultSubTab === 'aspects') {
+    card.append(
+      renderRowItem('事業與決策', reading.primary.career),
+      renderRowItem('感情與人際', reading.primary.love)
+    );
+    if (reading.relating) {
+      card.append(
+        renderRowItem(
+          `變卦趨勢｜${reading.relating.fullName}`,
+          `${reading.relating.summary} ${reading.relating.advice}`
+        )
+      );
+    }
+  } else {
+    const list = el('div', 'ic-lines-list');
+    for (const l of reading.lines) {
+      const row = el('div', `ic-lines-item${l.isMoving ? ' is-moving' : ''}`);
+      row.append(
+        el('strong', '', l.label),
+        el('span', 'ic-lines-tag', l.typeLabel),
+        el('span', 'ic-lines-tag', l.isYang ? (l.isMoving ? '○ 變陰' : '⚊ 陽') : (l.isMoving ? '✕ 變陽' : '⚋ 陰'))
+      );
+      list.append(row);
+    }
+    card.append(list, renderRowItem(`互卦內在脈絡｜${reading.nuclear.fullName}`, reading.nuclear.summary));
+  }
+  panel.append(card);
+
+  // Compact AI Quick Bar
+  panel.append(buildAIQuickBar(reading, state.question, state.castTime || new Date()));
 
   return panel;
 }
 
+function renderCastTab() {
+  if (state.lineValues.length === 6) {
+    return renderResultScreen(computeReading(state.lineValues));
+  }
+  return renderCastingScreen();
+}
+
 function renderLibraryTab() {
   const panel = el('div', 'ic-panel');
-  panel.append(
-    el('h2', 'ic-heading', '文王六十四卦圖鑑'),
-    el('p', 'ic-subtext', '依卦名、關鍵詞或上下卦篩選，點擊任一卦即可查看完整離線解讀。')
-  );
-
-  const controls = el('div', 'ic-enc-controls');
   const search = el('input', 'ic-input');
   search.type = 'search';
   search.placeholder = '搜尋卦名或關鍵詞（如：泰、謙、事業）';
   search.value = state.libSearch;
-  search.addEventListener('input', () => {
-    state.libSearch = search.value.trim();
-    renderGridOnly();
-  });
-  controls.append(search);
-  panel.append(controls);
 
-  const trigramRow = el('div', 'ic-chip-row');
-  const triNames = ['全部', '乾', '坤', '震', '巽', '坎', '離', '艮', '兌'];
-  for (const name of triNames) {
+  const trigramRow = el('div', 'ic-chip-row is-scroll');
+  for (const name of ['全部', '乾', '坤', '震', '巽', '坎', '離', '艮', '兌']) {
     const btn = el('button', `ic-chip${state.libTrigram === name ? ' is-active' : ''}`, name);
     btn.type = 'button';
     btn.addEventListener('click', () => {
@@ -868,7 +856,6 @@ function renderLibraryTab() {
     });
     trigramRow.append(btn);
   }
-  panel.append(trigramRow);
 
   const grid = el('div', 'ic-enc-grid');
   function renderGridOnly() {
@@ -876,9 +863,9 @@ function renderLibraryTab() {
     const q = state.libSearch.toLowerCase();
     const filtered = HEXAGRAMS.filter((h) => {
       if (state.libTrigram !== '全部') {
-        const up = TRIGRAMS[h.upper].name;
-        const lo = TRIGRAMS[h.lower].name;
-        if (up !== state.libTrigram && lo !== state.libTrigram) return false;
+        if (TRIGRAMS[h.upper].name !== state.libTrigram && TRIGRAMS[h.lower].name !== state.libTrigram) {
+          return false;
+        }
       }
       if (!q) return true;
       return (
@@ -889,14 +876,12 @@ function renderLibraryTab() {
         String(h.number) === q
       );
     });
-
     if (filtered.length === 0) {
       const empty = el('p', 'ic-subtext', '找不到符合條件的卦象。');
       empty.style.gridColumn = '1 / -1';
       grid.append(empty);
       return;
     }
-
     for (const h of filtered) {
       const btn = el('button', 'ic-enc-item');
       btn.type = 'button';
@@ -913,8 +898,12 @@ function renderLibraryTab() {
       grid.append(btn);
     }
   }
+  search.addEventListener('input', () => {
+    state.libSearch = search.value.trim();
+    renderGridOnly();
+  });
   renderGridOnly();
-  panel.append(grid);
+  panel.append(search, trigramRow, grid);
 
   if (state.libSelectedNum !== null) {
     const h = HEXAGRAMS.find((item) => item.number === state.libSelectedNum);
@@ -930,7 +919,7 @@ function renderLibraryTab() {
       const modal = el('div', 'ic-modal');
       const head = el('div', 'ic-history-head');
       head.append(el('h2', 'ic-heading', `第 ${h.number} 卦・${h.fullName}`));
-      const closeBtn = el('button', 'ic-btn', '關閉');
+      const closeBtn = el('button', 'ic-btn is-sm', '關閉');
       closeBtn.type = 'button';
       closeBtn.addEventListener('click', () => {
         state.libSelectedNum = null;
@@ -939,7 +928,7 @@ function renderLibraryTab() {
       head.append(closeBtn);
       modal.append(head);
 
-      const topInfo = el('div', 'ic-gua-card is-primary');
+      const topInfo = el('div', 'ic-hero-item');
       topInfo.append(
         renderHexStack(hexagramToLines(h), { compact: true }),
         el('span', 'ic-gua-sub', `${TRIGRAMS[h.upper].nature}（${TRIGRAMS[h.upper].name}）上 · ${TRIGRAMS[h.lower].nature}（${TRIGRAMS[h.lower].name}）下`),
@@ -947,19 +936,15 @@ function renderLibraryTab() {
       );
       modal.append(topInfo);
 
-      const aspects = el('div', 'ic-aspect-grid');
-      for (const [label, body] of [
-        ['傳統卦辭', h.judgement],
-        ['白話總論', h.summary],
-        ['事業與決策', h.career],
-        ['感情與人際', h.love],
-        ['核心心法', h.advice],
-      ]) {
-        const box = el('div', 'ic-aspect');
-        box.append(el('h4', '', label), el('p', '', body));
-        aspects.append(box);
-      }
-      modal.append(aspects);
+      const bodyCard = el('div', 'ic-reading-card');
+      bodyCard.append(
+        renderRowItem('傳統卦辭', h.judgement),
+        renderRowItem('白話總論', h.summary),
+        renderRowItem('事業與決策', h.career),
+        renderRowItem('感情與人際', h.love),
+        renderRowItem('核心心法', h.advice)
+      );
+      modal.append(bodyCard);
       backdrop.append(modal);
       panel.append(backdrop);
     }
@@ -973,9 +958,9 @@ function renderHistoryTab() {
   const history = getHistory();
 
   const head = el('div', 'ic-history-head');
-  head.append(el('h2', 'ic-heading', `本機卦例紀錄（${history.length} 筆）`));
+  head.append(el('h2', 'ic-heading', `卦例紀錄（${history.length} 筆）`));
   if (history.length > 0) {
-    const clearBtn = el('button', 'ic-btn ic-btn-danger', '清空紀錄');
+    const clearBtn = el('button', 'ic-btn is-sm ic-btn-danger', '清空');
     clearBtn.type = 'button';
     clearBtn.addEventListener('click', () => {
       if (window.confirm('確定要清空所有已儲存的卦例紀錄嗎？')) {
@@ -989,9 +974,7 @@ function renderHistoryTab() {
   panel.append(head);
 
   if (history.length === 0) {
-    panel.append(
-      el('p', 'ic-subtext', '尚無已儲存的卦例。起完六爻後點擊「儲存卦例」，即可隨時回顧或重新交給 AI 解卦。')
-    );
+    panel.append(el('p', 'ic-subtext', '尚無紀錄。起完六爻後點「儲存卦例」即可在此回顧。'));
     return panel;
   }
 
@@ -1002,22 +985,18 @@ function renderHistoryTab() {
     const tag = rec.relatingName
       ? `${rec.primaryName} → ${rec.relatingName}`
       : `${rec.primaryName}（靜卦）`;
-    row.append(
-      el('span', 'ic-seal', tag),
-      el('span', 'ic-history-time', formatDate(rec.createdAt))
-    );
+    row.append(el('span', 'ic-seal', tag), el('span', 'ic-history-time', formatDate(rec.createdAt)));
     item.append(row, el('p', 'ic-history-q', rec.question || '（無特定提問）'));
 
     const actions = el('div', 'ic-actions');
     const expanded = state.expandedHistoryId === rec.id;
-    const toggleBtn = el('button', 'ic-btn', expanded ? '收合詳情' : '展開詳情');
+    const toggleBtn = el('button', 'ic-btn is-sm', expanded ? '收合' : '展開解讀');
     toggleBtn.type = 'button';
     toggleBtn.addEventListener('click', () => {
       state.expandedHistoryId = expanded ? null : rec.id;
       render();
     });
-
-    const delBtn = el('button', 'ic-btn ic-btn-danger', '刪除');
+    const delBtn = el('button', 'ic-btn is-sm ic-btn-danger', '刪除');
     delBtn.type = 'button';
     delBtn.addEventListener('click', () => {
       setHistory(getHistory().filter((h) => h.id !== rec.id));
@@ -1029,30 +1008,30 @@ function renderHistoryTab() {
 
     if (expanded && Array.isArray(rec.lineValues) && rec.lineValues.length === 6) {
       const r = computeReading(rec.lineValues);
-      item.append(renderReadingSection(r, true, rec.question || '', rec.createdAt));
+      const card = el('div', 'ic-reading-card');
+      card.append(
+        el('div', 'ic-rule-line', r.movingRule),
+        renderRowItem('白話總論', r.primary.summary),
+        renderRowItem('核心心法', r.primary.advice)
+      );
+      item.append(card, buildAIQuickBar(r, rec.question || '', rec.createdAt));
     }
 
     list.append(item);
   }
   panel.append(list);
-
   return panel;
 }
 
 function renderTabs() {
   const bar = el('div', 'ic-tabs');
   bar.setAttribute('role', 'tablist');
-  const tabs = [
+  for (const t of [
     { id: 'cast', label: '🪙 起卦' },
     { id: 'library', label: '📜 六十四卦' },
     { id: 'history', label: '🗂️ 紀錄' },
-  ];
-  for (const t of tabs) {
-    const btn = el(
-      'button',
-      `ic-tab${state.activeTab === t.id ? ' is-active' : ''}`,
-      t.label
-    );
+  ]) {
+    const btn = el('button', `ic-tab${state.activeTab === t.id ? ' is-active' : ''}`, t.label);
     btn.type = 'button';
     btn.setAttribute('role', 'tab');
     btn.setAttribute('aria-selected', String(state.activeTab === t.id));
