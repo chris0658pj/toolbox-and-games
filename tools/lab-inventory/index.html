@@ -38,10 +38,16 @@
         </div>
 
         <div class="header-actions">
-          <span class="status-pill" id="status-pill" data-state="checking" title="離線狀態">
+          <button
+            class="status-pill"
+            id="status-pill"
+            type="button"
+            data-state="checking"
+            title="離線狀態"
+          >
             <span class="status-dot" aria-hidden="true"></span>
             <span class="status-label" id="status-text">連線預覽</span>
-          </span>
+          </button>
           <div class="lang-picker" title="切換語言 / Language">
             <span class="icon-btn icon-btn-lang" aria-hidden="true">🌐 <span id="lang-short">繁中</span></span>
             <select id="lang-select" class="lang-select-overlay" data-i18n-aria="langSelectAria" aria-label="選擇語言">
@@ -231,15 +237,48 @@
           <button type="button" class="modal-close" data-close-dialog="backup-dialog" data-i18n-aria="closeAria" aria-label="關閉">✕</button>
         </div>
         <div class="modal-body">
-          <div class="sync-status-card">
+          <div class="sync-status-card" id="sync-status-card">
             <div class="sync-status-title">
-              <span class="sync-dot"></span>
-              <strong data-i18n="syncTitle">純本機離線模式</strong>
+              <span class="sync-dot" id="sync-status-dot"></span>
+              <strong id="sync-status-heading" data-i18n="syncTitle">純本機離線模式</strong>
             </div>
-            <p class="sync-status-desc" data-i18n="syncDesc">
+            <p class="sync-status-desc" id="sync-status-desc" data-i18n="syncDesc">
               所有庫存與流水帳只存在這台裝置中，斷網也能秒開使用。資料架構已預留雲端同步介面，之後可無痛擴充接上 Google Sheets 或資料庫。
             </p>
           </div>
+
+          <form class="cloud-form" id="cloud-connect-form">
+            <div class="cloud-section-label" data-i18n="cloudSectionTitle">多人即時同步＋每晚 23:00 雲端備份</div>
+            <label class="field">
+              <span data-i18n="cloudUrlLabel">Apps Script Web App 網址（/exec）</span>
+              <input id="cloud-url" type="url" inputmode="url" data-i18n-placeholder="cloudUrlPlaceholder" placeholder="https://script.google.com/macros/s/.../exec" />
+            </label>
+            <label class="field">
+              <span data-i18n="cloudKeyLabel">實驗室通行碼（LAB_KEY）</span>
+              <input id="cloud-key" type="password" autocomplete="off" data-i18n-placeholder="cloudKeyPlaceholder" placeholder="輸入你在 Code.gs 設定的通行碼" />
+            </label>
+            <button type="submit" class="btn btn-admin" id="cloud-connect-btn" data-i18n="cloudConnectBtn">
+              🔗 連線並同步
+            </button>
+            <p class="form-hint" data-i18n="cloudBackupNote">設定教學與後端腳本位於專案 tools/lab-inventory/cloud/（Code.gs 與 SETUP.md）。</p>
+          </form>
+
+          <div class="backup-actions" id="cloud-connected-actions" hidden>
+            <button type="button" class="btn btn-admin" id="cloud-sync-now-btn" data-i18n="cloudSyncNowBtn">
+              🔄 立即同步
+            </button>
+            <button type="button" class="btn btn-primary" id="cloud-copy-share-btn" data-i18n="cloudCopyShareBtn">
+              📤 複製成員分享連結
+            </button>
+            <button type="button" class="btn btn-soft" id="cloud-push-local-btn" data-i18n="cloudPushLocalBtn">
+              ⬆️ 以本機資料覆蓋雲端
+            </button>
+            <button type="button" class="btn btn-danger-outline" id="cloud-disconnect-btn" data-i18n="cloudDisconnectBtn">
+              斷開雲端連線
+            </button>
+          </div>
+
+          <div class="divider"></div>
 
           <div class="backup-actions">
             <button type="button" class="btn btn-primary" id="export-json-btn" data-i18n="exportJsonBtn">

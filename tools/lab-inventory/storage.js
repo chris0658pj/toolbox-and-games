@@ -8,16 +8,38 @@ import { getLangMeta, t, tActor, tCategory, tLogType, tText, tUnit, tZone } from
 
 const DEFAULT_PREFIX = 'lab_inventory_v1:';
 const STATE_KEY = 'state';
+const CLOUD_CONFIG_KEY = 'cloud_config';
 const MAX_LOGS = 500;
 const MAX_PENDING_MUTATIONS = 500;
 
 function generateId(prefix = 'id') {
-  if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+  if (typeof window !== 'undefined' && window.crypto && typeof window.crypto.randomUUID === 'function') {
     return `${prefix}-${window.crypto.randomUUID()}`;
   }
   return `${prefix}-${Date.now().toString(36)}-${Math.random()
     .toString(36)
     .slice(2, 9)}`;
+}
+
+function normalizeItem(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const name = String(raw.name || '').trim();
+  if (!name) return null;
+  return {
+    id: String(raw.id || generateId('item')),
+    name,
+    category: String(raw.category || '其他').trim() || '其他',
+    storageZone: String(raw.storageZone || '室溫櫃').trim() || '室溫櫃',
+    storageDetail: String(raw.storageDetail || '').trim(),
+    quantity: Math.max(0, roundQty(raw.quantity)),
+    unit: String(raw.unit || '個').trim() || '個',
+    minStock: Math.max(0, roundQty(raw.minStock)),
+    quickStep: Math.max(0.001, roundQty(raw.quickStep || 1)),
+    note: String(raw.note || '').trim(),
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
+    version: Number.isInteger(raw.version) && raw.version > 0 ? raw.version : 1,
+    deletedAt: raw.deletedAt || null,
+  };
 }
 
 function normalizeState(raw) {
@@ -45,43 +67,72 @@ function normalizeState(raw) {
   };
 }
 
-function normalizeItem(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const name = String(raw.name || '').trim();
-  if (!name) return null;
-  return {
-    id: String(raw.id || generateId('item')),
-    name,
-    category: String(raw.category || '其他').trim() || '其他',
-    storageZone: String(raw.storageZone || '室溫櫃').trim() || '室溫櫃',
-    storageDetail: String(raw.storageDetail || '').trim(),
-    quantity: Math.max(0, roundQty(raw.quantity)),
-    unit: String(raw.unit || '個').trim() || '個',
-    minStock: Math.max(0, roundQty(raw.minStock)),
-    quickStep: Math.max(0.001, roundQty(raw.quickStep || 1)),
-    note: String(raw.note || '').trim(),
-    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
-    version: Number.isInteger(raw.version) && raw.version > 0 ? raw.version : 1,
-    deletedAt: raw.deletedAt || null,
-  };
+// Base64URL helpers supporting UTF-8 strings (for #sync= member onboarding links)
+function utf8ToBase64Url(str) {
+  const bytes = new TextEncoder().encode(str);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-/**
- * SyncAdapter contract:
- *   mode: 'local' | 'cloud'
- *   load(): normalized state object or null
- *   save(state): void
- *   enqueueMutation(mutation): void
- *   syncNow(): Promise<{ ok: boolean, mode: string, syncedCount: number }>
- *
- * Future Google Sheets Apps Script or Supabase adapters can implement
- * this interface and be passed to createInventoryStore(adapter) with zero UI changes.
- */
+function base64UrlToUtf8(b64url) {
+  const padLen = (4 - (b64url.length % 4)) % 4;
+  const base64 = b64url.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat(padLen);
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+export function isValidAppsScriptUrl(url) {
+  try {
+    const u = new URL(String(url || '').trim());
+    return (
+      u.protocol === 'https:' &&
+      (u.hostname === 'script.google.com' || u.hostname === 'script.googleusercontent.com') &&
+      u.pathname.includes('/exec')
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function buildShareSyncUrl(baseHref, config) {
+  const url = new URL(baseHref);
+  url.search = '';
+  const payload = JSON.stringify({
+    e: String(config.endpoint || '').trim(),
+    k: String(config.key || '').trim(),
+  });
+  url.hash = `sync=${utf8ToBase64Url(payload)}`;
+  return url.toString();
+}
+
+export function parseCloudConfigFromHash(hash) {
+  const raw = String(hash || '').replace(/^#/, '');
+  if (!raw.startsWith('sync=')) return null;
+  try {
+    const decoded = base64UrlToUtf8(raw.slice(5));
+    const parsed = JSON.parse(decoded);
+    const endpoint = String(parsed?.e || parsed?.endpoint || '').trim();
+    const key = String(parsed?.k || parsed?.key || '').trim();
+    if (!endpoint || !key || !isValidAppsScriptUrl(endpoint)) return null;
+    return { endpoint, key };
+  } catch {
+    return null;
+  }
+}
+
 export class LocalStorageAdapter {
   constructor(prefix = DEFAULT_PREFIX) {
     this.mode = 'local';
     this.prefix = prefix;
     this.memFallback = null;
+    this.memCloudConfig = null;
   }
 
   load() {
@@ -104,24 +155,31 @@ export class LocalStorageAdapter {
     }
   }
 
-  enqueueMutation(state, mutation) {
-    state.pendingMutations.push({
-      id: generateId('mut'),
-      createdAt: new Date().toISOString(),
-      ...mutation,
-    });
-    if (state.pendingMutations.length > MAX_PENDING_MUTATIONS) {
-      state.pendingMutations = state.pendingMutations.slice(-MAX_PENDING_MUTATIONS);
+  loadCloudConfig() {
+    try {
+      const raw = localStorage.getItem(this.prefix + CLOUD_CONFIG_KEY);
+      if (!raw) return this.memCloudConfig;
+      const parsed = JSON.parse(raw);
+      if (parsed && isValidAppsScriptUrl(parsed.endpoint) && parsed.key) {
+        return { endpoint: parsed.endpoint.trim(), key: String(parsed.key).trim() };
+      }
+      return null;
+    } catch {
+      return this.memCloudConfig;
     }
   }
 
-  async syncNow() {
-    return {
-      ok: true,
-      mode: this.mode,
-      syncedCount: 0,
-      message: '目前為純本機離線模式，已預留雲端同步介面。',
-    };
+  saveCloudConfig(config) {
+    this.memCloudConfig = config ? { endpoint: config.endpoint.trim(), key: config.key.trim() } : null;
+    try {
+      if (this.memCloudConfig) {
+        localStorage.setItem(this.prefix + CLOUD_CONFIG_KEY, JSON.stringify(this.memCloudConfig));
+      } else {
+        localStorage.removeItem(this.prefix + CLOUD_CONFIG_KEY);
+      }
+    } catch {
+      // ignore storage restrictions
+    }
   }
 }
 
@@ -132,7 +190,19 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
     adapter.save(state);
   }
 
+  let cloudConfig = typeof adapter.loadCloudConfig === 'function' ? adapter.loadCloudConfig() : null;
+  let syncInFlight = false;
+  let syncTimer = null;
+
+  const syncStatus = {
+    state: cloudConfig ? 'pending' : 'local', // 'local' | 'syncing' | 'synced' | 'pending' | 'error'
+    pendingCount: state.pendingMutations.length,
+    lastSyncedAt: null,
+    lastError: '',
+  };
+
   const listeners = new Set();
+  const syncListeners = new Set();
 
   function emit() {
     for (const fn of listeners) {
@@ -144,13 +214,66 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
     }
   }
 
+  function emitSyncStatus() {
+    syncStatus.pendingCount = state.pendingMutations.length;
+    const snap = { ...syncStatus };
+    for (const fn of syncListeners) {
+      try {
+        fn(snap);
+      } catch {
+        // Isolate subscriber errors
+      }
+    }
+  }
+
+  function setSyncState(patch) {
+    Object.assign(syncStatus, patch);
+    emitSyncStatus();
+  }
+
+  function applyRemoteState(remoteRaw) {
+    const next = normalizeState(remoteRaw);
+    if (!next) return false;
+    const prevActor = state.activeActor;
+    next.activeActor = next.actors.includes(prevActor) ? prevActor : (next.actors[0] || '');
+    next.pendingMutations = state.pendingMutations;
+    state = next;
+    adapter.save(state);
+    emit();
+    return true;
+  }
+
+  function queueMutation(mutation) {
+    if (!cloudConfig || !mutation) return;
+    state.pendingMutations.push({
+      opId: generateId('op'),
+      createdAt: new Date().toISOString(),
+      ...mutation,
+    });
+    if (state.pendingMutations.length > MAX_PENDING_MUTATIONS) {
+      state.pendingMutations = state.pendingMutations.slice(-MAX_PENDING_MUTATIONS);
+    }
+  }
+
+  function scheduleFlush() {
+    if (!cloudConfig) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+      cloud.flushQueue();
+    }, 120);
+  }
+
   function commit(mutation = null) {
     state.updatedAt = new Date().toISOString();
-    if (mutation && typeof adapter.enqueueMutation === 'function') {
-      adapter.enqueueMutation(state, mutation);
+    if (mutation) {
+      queueMutation(mutation);
     }
     adapter.save(state);
     emit();
+    if (mutation && cloudConfig) {
+      setSyncState({ state: 'pending', lastError: '' });
+      scheduleFlush();
+    }
   }
 
   function pushLog({ itemId, itemName, unit, type, delta, beforeQty, afterQty, actor, note }) {
@@ -179,8 +302,208 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
     return state.items.find((item) => item.id === itemId && !item.deletedAt) || null;
   }
 
+  async function remoteGetState(cfg) {
+    const url = `${cfg.endpoint}?action=state&key=${encodeURIComponent(cfg.key)}&t=${Date.now()}`;
+    const res = await fetch(url, { method: 'GET', redirect: 'follow', cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data || !data.ok) throw new Error(data?.error || 'Cloud error');
+    return data;
+  }
+
+  async function remotePostMutation(cfg, mutation) {
+    const res = await fetch(cfg.endpoint, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ key: cfg.key, ...mutation }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data || !data.ok) throw new Error(data?.error || 'Cloud error');
+    return data;
+  }
+
+  const cloud = {
+    getConfig() {
+      return cloudConfig ? { ...cloudConfig } : null;
+    },
+
+    isConfigured() {
+      return Boolean(cloudConfig);
+    },
+
+    getSyncStatus() {
+      return { ...syncStatus, pendingCount: state.pendingMutations.length };
+    },
+
+    onSyncStatusChange(fn) {
+      syncListeners.add(fn);
+      return () => syncListeners.delete(fn);
+    },
+
+    async connect({ endpoint, key }) {
+      const cleanEndpoint = String(endpoint || '').trim();
+      const cleanKey = String(key || '').trim();
+      if (!isValidAppsScriptUrl(cleanEndpoint)) {
+        return { ok: false, errorKey: 'cloudInvalidUrl' };
+      }
+      if (!cleanKey) {
+        return { ok: false, errorKey: 'cloudMissingKey' };
+      }
+      const nextCfg = { endpoint: cleanEndpoint, key: cleanKey };
+      setSyncState({ state: 'syncing', lastError: '' });
+
+      try {
+        const remote = await remoteGetState(nextCfg);
+        cloudConfig = nextCfg;
+        adapter.saveCloudConfig(cloudConfig);
+
+        if (remote.isEmpty) {
+          // Initialize brand-new sheet with current state
+          const pushRes = await remotePostMutation(cloudConfig, {
+            opId: generateId('op'),
+            op: 'replaceAll',
+            state: {
+              items: state.items,
+              logs: state.logs,
+              actors: state.actors,
+              deletedItems: state.deletedItems,
+              isSampleData: state.isSampleData,
+            },
+          });
+          state.pendingMutations = [];
+          if (pushRes.state) applyRemoteState(pushRes.state);
+        } else {
+          state.pendingMutations = [];
+          applyRemoteState(remote.state);
+        }
+
+        setSyncState({
+          state: 'synced',
+          lastSyncedAt: remote.serverTime || new Date().toISOString(),
+          lastError: '',
+        });
+        return { ok: true, pulled: !remote.isEmpty };
+      } catch (err) {
+        setSyncState({
+          state: cloudConfig ? 'error' : 'local',
+          lastError: err?.message || 'Network error',
+        });
+        return { ok: false, error: err?.message || 'Network error' };
+      }
+    },
+
+    disconnect() {
+      clearTimeout(syncTimer);
+      cloudConfig = null;
+      adapter.saveCloudConfig(null);
+      state.pendingMutations = [];
+      adapter.save(state);
+      setSyncState({ state: 'local', lastSyncedAt: null, lastError: '' });
+    },
+
+    async flushQueue() {
+      if (!cloudConfig || syncInFlight) return { ok: true, skipped: true };
+      if (state.pendingMutations.length === 0) return { ok: true, syncedCount: 0 };
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setSyncState({ state: 'pending', lastError: '' });
+        return { ok: false, offline: true };
+      }
+
+      syncInFlight = true;
+      setSyncState({ state: 'syncing', lastError: '' });
+      let lastServerState = null;
+      let syncedCount = 0;
+
+      try {
+        while (state.pendingMutations.length > 0 && cloudConfig) {
+          const op = state.pendingMutations[0];
+          const res = await remotePostMutation(cloudConfig, op);
+          state.pendingMutations.shift();
+          adapter.save(state);
+          lastServerState = res.state || lastServerState;
+          syncedCount += 1;
+        }
+        if (lastServerState && state.pendingMutations.length === 0) {
+          applyRemoteState(lastServerState);
+        }
+        setSyncState({
+          state: state.pendingMutations.length > 0 ? 'pending' : 'synced',
+          lastSyncedAt: new Date().toISOString(),
+          lastError: '',
+        });
+        return { ok: true, syncedCount };
+      } catch (err) {
+        setSyncState({
+          state: 'error',
+          lastError: err?.message || 'Sync error',
+        });
+        return { ok: false, error: err?.message || 'Sync error' };
+      } finally {
+        syncInFlight = false;
+      }
+    },
+
+    async syncNow() {
+      if (!cloudConfig) return { ok: false, mode: 'local' };
+      if (syncInFlight) return { ok: true, skipped: true };
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setSyncState({ state: state.pendingMutations.length > 0 ? 'pending' : 'error', lastError: '' });
+        return { ok: false, offline: true };
+      }
+
+      if (state.pendingMutations.length > 0) {
+        const flushed = await cloud.flushQueue();
+        if (!flushed.ok) return flushed;
+      }
+
+      syncInFlight = true;
+      setSyncState({ state: 'syncing', lastError: '' });
+      try {
+        const remote = await remoteGetState(cloudConfig);
+        if (state.pendingMutations.length === 0 && remote.state) {
+          applyRemoteState(remote.state);
+        }
+        setSyncState({
+          state: state.pendingMutations.length > 0 ? 'pending' : 'synced',
+          lastSyncedAt: remote.serverTime || new Date().toISOString(),
+          lastError: '',
+        });
+        return { ok: true, mode: 'cloud' };
+      } catch (err) {
+        setSyncState({
+          state: 'error',
+          lastError: err?.message || 'Sync error',
+        });
+        return { ok: false, error: err?.message || 'Sync error' };
+      } finally {
+        syncInFlight = false;
+      }
+    },
+
+    async pushLocalOverwrite() {
+      if (!cloudConfig) return { ok: false, error: 'Not connected' };
+      state.pendingMutations = [];
+      const op = {
+        opId: generateId('op'),
+        op: 'replaceAll',
+        state: {
+          items: state.items,
+          logs: state.logs,
+          actors: state.actors,
+          deletedItems: state.deletedItems,
+          isSampleData: state.isSampleData,
+        },
+      };
+      queueMutation(op);
+      adapter.save(state);
+      return cloud.flushQueue();
+    },
+  };
+
   return {
-    adapterMode: adapter.mode,
+    cloud,
 
     getState() {
       return state;
@@ -229,7 +552,15 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
         note,
       });
 
-      commit({ op: 'use', entityId: item.id, delta: actualDelta, logId: log.id });
+      commit({
+        op: 'use',
+        itemId: item.id,
+        amount: reqAmount,
+        actor: resolvedActor,
+        note: String(note || '').trim(),
+        logId: log.id,
+        createdAt: log.createdAt,
+      });
       return { ok: true, item, log, actualDelta };
     },
 
@@ -248,7 +579,7 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
         item.updatedAt = new Date().toISOString();
       }
       state.logs.splice(idx, 1);
-      commit({ op: 'undo', entityId: log.itemId, logId });
+      commit({ op: 'undo', logId });
       return { ok: true, item, undoneLog: log };
     },
 
@@ -284,7 +615,15 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
         note,
       });
 
-      commit({ op: 'restock', entityId: item.id, delta: addAmount, logId: log.id });
+      commit({
+        op: 'restock',
+        itemId: item.id,
+        amount: addAmount,
+        actor: resolvedActor,
+        note: String(note || '').trim(),
+        logId: log.id,
+        createdAt: log.createdAt,
+      });
       return { ok: true, item, log };
     },
 
@@ -318,7 +657,15 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
         note,
       });
 
-      commit({ op: 'adjust', entityId: item.id, delta, logId: log.id });
+      commit({
+        op: 'adjust',
+        itemId: item.id,
+        targetQty: nextQty,
+        actor: resolvedActor,
+        note: String(note || '').trim(),
+        logId: log.id,
+        createdAt: log.createdAt,
+      });
       return { ok: true, item, log };
     },
 
@@ -349,6 +696,9 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
       state.items.unshift(item);
       state.isSampleData = false;
 
+      const locNote = item.storageDetail
+        ? `位置：${item.storageZone} ${item.storageDetail}`
+        : `位置：${item.storageZone}`;
       const log = pushLog({
         itemId: item.id,
         itemName: item.name,
@@ -358,10 +708,17 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
         beforeQty: 0,
         afterQty: quantity,
         actor,
-        note: item.storageDetail ? `位置：${item.storageZone} ${item.storageDetail}` : `位置：${item.storageZone}`,
+        note: locNote,
       });
 
-      commit({ op: 'create', entityId: item.id, logId: log.id });
+      commit({
+        op: 'addItem',
+        item: { ...item },
+        actor: log.actor,
+        note: locNote,
+        logId: log.id,
+        createdAt: log.createdAt,
+      });
       return { ok: true, item, log };
     },
 
@@ -372,21 +729,34 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
       const name = patch.name !== undefined ? String(patch.name).trim() : item.name;
       if (!name) return { ok: false, errorKey: 'errMissingName', error: '請填寫品項名稱' };
 
+      const cleanPatch = { name };
       item.name = name;
-      if (patch.category !== undefined) item.category = String(patch.category).trim() || '其他';
-      if (patch.storageZone !== undefined) {
-        item.storageZone = String(patch.storageZone).trim() || '室溫櫃';
+      if (patch.category !== undefined) {
+        item.category = cleanPatch.category = String(patch.category).trim() || '其他';
       }
-      if (patch.storageDetail !== undefined) item.storageDetail = String(patch.storageDetail).trim();
-      if (patch.unit !== undefined) item.unit = String(patch.unit).trim() || '個';
-      if (patch.minStock !== undefined) item.minStock = Math.max(0, roundQty(patch.minStock));
-      if (patch.quickStep !== undefined) item.quickStep = Math.max(0.001, roundQty(patch.quickStep || 1));
-      if (patch.note !== undefined) item.note = String(patch.note).trim();
+      if (patch.storageZone !== undefined) {
+        item.storageZone = cleanPatch.storageZone = String(patch.storageZone).trim() || '室溫櫃';
+      }
+      if (patch.storageDetail !== undefined) {
+        item.storageDetail = cleanPatch.storageDetail = String(patch.storageDetail).trim();
+      }
+      if (patch.unit !== undefined) {
+        item.unit = cleanPatch.unit = String(patch.unit).trim() || '個';
+      }
+      if (patch.minStock !== undefined) {
+        item.minStock = cleanPatch.minStock = Math.max(0, roundQty(patch.minStock));
+      }
+      if (patch.quickStep !== undefined) {
+        item.quickStep = cleanPatch.quickStep = Math.max(0.001, roundQty(patch.quickStep || 1));
+      }
+      if (patch.note !== undefined) {
+        item.note = cleanPatch.note = String(patch.note).trim();
+      }
 
       item.version += 1;
       item.updatedAt = new Date().toISOString();
 
-      commit({ op: 'update', entityId: item.id });
+      commit({ op: 'updateItem', itemId: item.id, patch: cleanPatch });
       return { ok: true, item };
     },
 
@@ -415,7 +785,13 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
         note: '後台移除品項',
       });
 
-      commit({ op: 'delete', entityId: removed.id, logId: log.id });
+      commit({
+        op: 'deleteItem',
+        itemId: removed.id,
+        actor: log.actor,
+        logId: log.id,
+        createdAt: log.createdAt,
+      });
       return { ok: true, removed, log };
     },
 
@@ -434,7 +810,7 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
         state.actors.push(clean);
       }
       state.activeActor = clean;
-      commit();
+      commit({ op: 'addActor', name: clean });
       return { ok: true, actor: clean };
     },
 
@@ -442,7 +818,7 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
       const clean = String(name || '').trim();
       state.actors = state.actors.filter((a) => a !== clean);
       if (state.activeActor === clean) state.activeActor = state.actors[0] || '';
-      commit();
+      commit({ op: 'removeActor', name: clean });
     },
 
     clearAllData() {
@@ -457,39 +833,69 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
         logs: [],
         pendingMutations: [],
       };
-      commit();
+      commit({
+        op: 'replaceAll',
+        state: {
+          items: state.items,
+          logs: state.logs,
+          actors: state.actors,
+          deletedItems: state.deletedItems,
+          isSampleData: false,
+        },
+      });
     },
 
     loadSampleData() {
       state = createSampleState();
-      commit();
+      commit({
+        op: 'replaceAll',
+        state: {
+          items: state.items,
+          logs: state.logs,
+          actors: state.actors,
+          deletedItems: state.deletedItems,
+          isSampleData: true,
+        },
+      });
     },
 
     exportBackupJSON() {
+      // Exclude cloud credentials & queue from portable JSON backups
+      const { pendingMutations: _ignored, ...safeState } = state;
       return {
         app: 'lab-inventory',
         schemaVersion: 1,
         exportedAt: new Date().toISOString(),
-        state,
+        state: safeState,
       };
     },
 
     importBackupJSON(jsonString) {
       const parsed = JSON.parse(jsonString);
       if (!parsed || parsed.app !== 'lab-inventory' || !parsed.state) {
-        throw new Error('備份檔格式不正確（非實驗室庫存管家備份檔）');
+        throw new Error('Invalid backup format');
       }
       const next = normalizeState(parsed.state);
       if (!next || !Array.isArray(next.items) || !Array.isArray(next.logs)) {
-        throw new Error('備份檔內容損毀，無法匯入');
+        throw new Error('Corrupted backup');
       }
       state = next;
-      commit();
+      state.pendingMutations = [];
+      commit({
+        op: 'replaceAll',
+        state: {
+          items: state.items,
+          logs: state.logs,
+          actors: state.actors,
+          deletedItems: state.deletedItems,
+          isSampleData: state.isSampleData,
+        },
+      });
       return { itemCount: state.items.length, logCount: state.logs.length };
     },
 
     syncNow() {
-      return adapter.syncNow();
+      return cloud.syncNow();
     },
   };
 }

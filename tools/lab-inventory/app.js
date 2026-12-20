@@ -26,7 +26,9 @@ import {
   buildInventoryCSV,
   buildLogsCSV,
   buildRestockSummaryText,
+  buildShareSyncUrl,
   createInventoryStore,
+  parseCloudConfigFromHash,
 } from './storage.js';
 
 const store = createInventoryStore();
@@ -99,6 +101,18 @@ const itemNoteInput = document.getElementById('item-note');
 const itemError = document.getElementById('item-error');
 
 const backupDialog = document.getElementById('backup-dialog');
+const syncStatusCard = document.getElementById('sync-status-card');
+const syncStatusHeading = document.getElementById('sync-status-heading');
+const syncStatusDesc = document.getElementById('sync-status-desc');
+const cloudConnectForm = document.getElementById('cloud-connect-form');
+const cloudUrlInput = document.getElementById('cloud-url');
+const cloudKeyInput = document.getElementById('cloud-key');
+const cloudConnectBtn = document.getElementById('cloud-connect-btn');
+const cloudConnectedActions = document.getElementById('cloud-connected-actions');
+const cloudSyncNowBtn = document.getElementById('cloud-sync-now-btn');
+const cloudCopyShareBtn = document.getElementById('cloud-copy-share-btn');
+const cloudPushLocalBtn = document.getElementById('cloud-push-local-btn');
+const cloudDisconnectBtn = document.getElementById('cloud-disconnect-btn');
 const exportJsonBtn = document.getElementById('export-json-btn');
 const importJsonInput = document.getElementById('import-json-input');
 const reloadSampleBtn = document.getElementById('reload-sample-btn');
@@ -116,6 +130,22 @@ const L = (key, params) => t(ui.lang, key, params);
 const errMsg = (res) => (res?.errorKey ? L(res.errorKey) : res?.error || '');
 
 function updateStatusPill() {
+  const sync = store.cloud.getSyncStatus();
+  if (store.cloud.isConfigured()) {
+    statusPill.dataset.state = sync.state;
+    statusPill.title = L('tapToSync');
+    if (sync.state === 'syncing') {
+      statusText.textContent = L('cloudSyncing');
+    } else if (sync.state === 'synced') {
+      statusText.textContent = L('cloudSynced');
+    } else if (sync.state === 'pending') {
+      statusText.textContent = L('cloudPending', { count: sync.pendingCount });
+    } else {
+      statusText.textContent = L('cloudError');
+    }
+    return;
+  }
+
   if (ui.isPreview) {
     statusPill.dataset.state = 'ready';
     statusText.textContent = L('pwaPreview');
@@ -130,6 +160,32 @@ function updateStatusPill() {
     statusText.textContent = L('pwaReady');
   } else {
     statusText.textContent = L('pwaChecking');
+  }
+}
+
+function updateCloudModalUI() {
+  const connected = store.cloud.isConfigured();
+  const sync = store.cloud.getSyncStatus();
+  const cfg = store.cloud.getConfig();
+
+  syncStatusCard.classList.toggle('is-cloud', connected);
+  cloudConnectForm.hidden = connected;
+  cloudConnectedActions.hidden = !connected;
+
+  if (connected) {
+    syncStatusHeading.textContent = L('cloudConnectedBadge');
+    const timeStr = sync.lastSyncedAt ? formatDateTime(sync.lastSyncedAt) : '—';
+    syncStatusDesc.textContent = L('cloudConnectedDesc', {
+      time: timeStr,
+      pending: sync.pendingCount,
+    });
+    if (cfg) {
+      cloudUrlInput.value = cfg.endpoint;
+      cloudKeyInput.value = cfg.key;
+    }
+  } else {
+    syncStatusHeading.textContent = L('syncTitle');
+    syncStatusDesc.textContent = L('syncDesc');
   }
 }
 
@@ -215,6 +271,7 @@ function applyStaticTranslations() {
   backupBtn.setAttribute('aria-label', L('backupBtnAria'));
 
   updateStatusPill();
+  updateCloudModalUI();
   populateFormOptions();
 
   if (itemDialog.open) {
@@ -1326,9 +1383,97 @@ itemForm.addEventListener('submit', (e) => {
   );
 });
 
+statusPill.addEventListener('click', async () => {
+  if (!store.cloud.isConfigured()) {
+    backupFeedback.textContent = '';
+    updateCloudModalUI();
+    openDialog(backupDialog);
+    return;
+  }
+  const res = await store.cloud.syncNow();
+  if (res.ok && !res.skipped) {
+    showInfoToast(L('cloudSyncedOk'));
+  } else if (!res.ok && !res.offline) {
+    showInfoToast(L('cloudErrorPrefix', { msg: res.error || '' }));
+  }
+});
+
 backupBtn.addEventListener('click', () => {
   backupFeedback.textContent = '';
+  updateCloudModalUI();
   openDialog(backupDialog);
+});
+
+cloudConnectForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  backupFeedback.textContent = '';
+  cloudConnectBtn.disabled = true;
+  try {
+    const res = await store.cloud.connect({
+      endpoint: cloudUrlInput.value,
+      key: cloudKeyInput.value,
+    });
+    if (!res.ok) {
+      backupFeedback.textContent = res.errorKey
+        ? L(res.errorKey)
+        : L('cloudErrorPrefix', { msg: res.error || '' });
+      return;
+    }
+    updateCloudModalUI();
+    backupFeedback.textContent = L('cloudConnectedOk');
+  } finally {
+    cloudConnectBtn.disabled = false;
+  }
+});
+
+cloudSyncNowBtn.addEventListener('click', async () => {
+  backupFeedback.textContent = '';
+  cloudSyncNowBtn.disabled = true;
+  try {
+    const res = await store.cloud.syncNow();
+    backupFeedback.textContent = res.ok
+      ? L('cloudSyncedOk')
+      : L('cloudErrorPrefix', { msg: res.error || '' });
+  } finally {
+    cloudSyncNowBtn.disabled = false;
+    updateCloudModalUI();
+  }
+});
+
+cloudCopyShareBtn.addEventListener('click', async () => {
+  const cfg = store.cloud.getConfig();
+  if (!cfg) return;
+  const shareUrl = buildShareSyncUrl(window.location.href, cfg);
+  const ok = await copyText(shareUrl);
+  backupFeedback.textContent = ok ? L('cloudShareCopied') : L('cloudShareCopyFail');
+});
+
+cloudPushLocalBtn.addEventListener('click', async () => {
+  const ok = await askConfirm({
+    title: L('cloudPushConfirmTitle'),
+    message: L('cloudPushConfirmMsg'),
+    confirmText: L('cloudPushConfirmBtn'),
+    danger: true,
+  });
+  if (!ok) return;
+  const res = await store.cloud.pushLocalOverwrite();
+  backupFeedback.textContent = res.ok
+    ? L('cloudSyncedOk')
+    : L('cloudErrorPrefix', { msg: res.error || '' });
+  updateCloudModalUI();
+});
+
+cloudDisconnectBtn.addEventListener('click', async () => {
+  const ok = await askConfirm({
+    title: L('cloudDisconnectConfirmTitle'),
+    message: L('cloudDisconnectConfirmMsg'),
+    confirmText: L('cloudDisconnectConfirmBtn'),
+    danger: false,
+  });
+  if (!ok) return;
+  store.cloud.disconnect();
+  updateCloudModalUI();
+  backupFeedback.textContent = L('cloudDisconnectedOk');
 });
 
 exportJsonBtn.addEventListener('click', () => {
@@ -1386,6 +1531,57 @@ for (const dlg of [checkoutDialog, itemDialog, backupDialog]) {
 }
 
 // Init
+function isAnyDialogOpen() {
+  return [checkoutDialog, itemDialog, backupDialog, confirmDialog].some((d) => d.open);
+}
+
 applyStaticTranslations();
 store.subscribe(() => render());
+store.cloud.onSyncStatusChange(() => {
+  updateStatusPill();
+  if (backupDialog.open) updateCloudModalUI();
+});
 setMode('front');
+
+// Auto-join cloud sync when opening a member share link (#sync=...)
+const hashCfg = parseCloudConfigFromHash(window.location.hash);
+if (hashCfg) {
+  try {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  } catch {
+    // ignore history restriction in preview sandbox
+  }
+  store.cloud.connect(hashCfg).then((res) => {
+    if (res.ok) {
+      showInfoToast(L('cloudAutoJoined'), 3500);
+    } else if (res.error) {
+      showInfoToast(L('cloudErrorPrefix', { msg: res.error }), 4000);
+    }
+  });
+} else if (store.cloud.isConfigured() && navigator.onLine) {
+  store.cloud.syncNow();
+}
+
+// Background polling for near real-time multi-device sync (every 15s while visible)
+setInterval(() => {
+  if (
+    store.cloud.isConfigured() &&
+    document.visibilityState === 'visible' &&
+    navigator.onLine &&
+    !isAnyDialogOpen()
+  ) {
+    store.cloud.syncNow();
+  }
+}, 15000);
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && store.cloud.isConfigured() && navigator.onLine) {
+    store.cloud.syncNow();
+  }
+});
+
+window.addEventListener('online', () => {
+  if (store.cloud.isConfigured()) {
+    store.cloud.syncNow();
+  }
+});

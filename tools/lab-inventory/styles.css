@@ -147,6 +147,7 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  min-height: 30px;
   padding: 5px 8px;
   border-radius: 999px;
   font-size: 0.72rem;
@@ -155,6 +156,7 @@ textarea {
   color: var(--ink-muted);
   border: 1px solid var(--border);
   white-space: nowrap;
+  cursor: pointer;
 }
 
 .status-label {
@@ -174,12 +176,28 @@ textarea {
   background: #94a3b8;
 }
 
-.status-pill[data-state="ready"] .status-dot {
+.status-pill[data-state="ready"] .status-dot,
+.status-pill[data-state="synced"] .status-dot {
   background: #10b981;
 }
 
-.status-pill[data-state="offline"] .status-dot {
+.status-pill[data-state="syncing"] .status-dot {
+  background: #3b82f6;
+  animation: syncPulse 1s ease-in-out infinite;
+}
+
+.status-pill[data-state="offline"] .status-dot,
+.status-pill[data-state="pending"] .status-dot {
   background: #f59e0b;
+}
+
+.status-pill[data-state="error"] .status-dot {
+  background: #ef4444;
+}
+
+@keyframes syncPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.85); }
 }
 
 .icon-btn {
@@ -1280,6 +1298,35 @@ textarea {
   font-size: 0.8rem;
   color: #134e4a;
   line-height: 1.5;
+}
+
+.sync-status-card.is-cloud {
+  background: #eef2ff;
+  border-color: #c7d2fe;
+}
+
+.sync-status-card.is-cloud .sync-status-title {
+  color: #312e81;
+}
+
+.sync-status-card.is-cloud .sync-dot {
+  background: #4338ca;
+}
+
+.sync-status-card.is-cloud .sync-status-desc {
+  color: #3730a3;
+}
+
+.cloud-form {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.cloud-section-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink);
 }
 
 .backup-actions {
