@@ -31,13 +31,17 @@ import {
   parseCloudConfigFromHash,
 } from './storage.js';
 
-const store = createInventoryStore();
+const initialHashCfg = parseCloudConfigFromHash(window.location.hash);
+const store = createInventoryStore(undefined, {
+  skipSampleInit: Boolean(initialHashCfg),
+});
 
 const ui = {
   lang: getSavedLang(),
   pwaState: 'checking',
   pwaReady: false,
   isPreview: false,
+  cloudLoading: Boolean(initialHashCfg || (store.cloud.isConfigured() && navigator.onLine)),
   mode: 'front', // 'front' | 'admin' | 'logs'
   lastMainMode: 'front',
   search: '',
@@ -111,8 +115,9 @@ const cloudConnectBtn = document.getElementById('cloud-connect-btn');
 const cloudConnectedActions = document.getElementById('cloud-connected-actions');
 const cloudSyncNowBtn = document.getElementById('cloud-sync-now-btn');
 const cloudCopyShareBtn = document.getElementById('cloud-copy-share-btn');
-const cloudPushLocalBtn = document.getElementById('cloud-push-local-btn');
 const cloudDisconnectBtn = document.getElementById('cloud-disconnect-btn');
+const cloudSafetyNote = document.getElementById('cloud-safety-note');
+const localDangerActions = document.getElementById('local-danger-actions');
 const exportJsonBtn = document.getElementById('export-json-btn');
 const importJsonInput = document.getElementById('import-json-input');
 const reloadSampleBtn = document.getElementById('reload-sample-btn');
@@ -137,7 +142,7 @@ function updateStatusPill() {
     if (sync.state === 'syncing') {
       statusText.textContent = L('cloudSyncing');
     } else if (sync.state === 'synced') {
-      statusText.textContent = L('cloudSynced');
+      statusText.textContent = `🔄 ${L('cloudSynced')}`;
     } else if (sync.state === 'pending') {
       statusText.textContent = L('cloudPending', { count: sync.pendingCount });
     } else {
@@ -171,6 +176,8 @@ function updateCloudModalUI() {
   syncStatusCard.classList.toggle('is-cloud', connected);
   cloudConnectForm.hidden = connected;
   cloudConnectedActions.hidden = !connected;
+  cloudSafetyNote.hidden = !connected;
+  localDangerActions.hidden = connected;
 
   if (connected) {
     syncStatusHeading.textContent = L('cloudConnectedBadge');
@@ -1070,6 +1077,13 @@ function render() {
 
   appRoot.textContent = '';
 
+  if (ui.cloudLoading) {
+    const loader = el('section', 'loading-state');
+    loader.append(el('div', 'loading-spinner'), el('p', '', L('cloudLoadingText')));
+    appRoot.append(loader);
+    return;
+  }
+
   if (ui.mode === 'front') {
     appRoot.append(buildFrontActorBar(state));
     appRoot.append(buildFilterPanel(state));
@@ -1448,21 +1462,6 @@ cloudCopyShareBtn.addEventListener('click', async () => {
   backupFeedback.textContent = ok ? L('cloudShareCopied') : L('cloudShareCopyFail');
 });
 
-cloudPushLocalBtn.addEventListener('click', async () => {
-  const ok = await askConfirm({
-    title: L('cloudPushConfirmTitle'),
-    message: L('cloudPushConfirmMsg'),
-    confirmText: L('cloudPushConfirmBtn'),
-    danger: true,
-  });
-  if (!ok) return;
-  const res = await store.cloud.pushLocalOverwrite();
-  backupFeedback.textContent = res.ok
-    ? L('cloudSyncedOk')
-    : L('cloudErrorPrefix', { msg: res.error || '' });
-  updateCloudModalUI();
-});
-
 cloudDisconnectBtn.addEventListener('click', async () => {
   const ok = await askConfirm({
     title: L('cloudDisconnectConfirmTitle'),
@@ -1544,14 +1543,11 @@ store.cloud.onSyncStatusChange(() => {
 setMode('front');
 
 // Auto-join cloud sync when opening a member share link (#sync=...)
-const hashCfg = parseCloudConfigFromHash(window.location.hash);
-if (hashCfg) {
-  try {
-    window.history.replaceState(null, '', window.location.pathname + window.location.search);
-  } catch {
-    // ignore history restriction in preview sandbox
-  }
-  store.cloud.connect(hashCfg).then((res) => {
+// Keep #sync=... in the URL so bookmarks, reloads, private browsing, and in-app browsers stay connected.
+if (initialHashCfg) {
+  store.cloud.connect(initialHashCfg).then((res) => {
+    ui.cloudLoading = false;
+    render();
     if (res.ok) {
       showInfoToast(L('cloudAutoJoined'), 3500);
     } else if (res.error) {
@@ -1559,7 +1555,12 @@ if (hashCfg) {
     }
   });
 } else if (store.cloud.isConfigured() && navigator.onLine) {
-  store.cloud.syncNow();
+  store.cloud.syncNow().then(() => {
+    ui.cloudLoading = false;
+    render();
+  });
+} else {
+  ui.cloudLoading = false;
 }
 
 // Background polling for near real-time multi-device sync (every 15s while visible)

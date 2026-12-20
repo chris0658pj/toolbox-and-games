@@ -231,6 +231,8 @@ const MESSAGES = {
     cloudMissingKey: '請輸入實驗室通行碼（LAB_KEY）',
     cloudErrorPrefix: '同步失敗：{msg}',
     cloudBackupNote: '設定教學與後端腳本位於專案 tools/lab-inventory/cloud/（Code.gs 與 SETUP.md）。',
+    cloudLoadingText: '正在連線並載入實驗室即時庫存…',
+    cloudSafetyNote: '防誤觸保護：雲端連線中已隱藏清空與覆蓋按鈕，避免誤刪全實驗室資料。',
   },
   en: {
     appTitle: 'Lab Inventory',
@@ -426,6 +428,8 @@ const MESSAGES = {
     cloudMissingKey: 'Please enter the lab access key (LAB_KEY).',
     cloudErrorPrefix: 'Sync failed: {msg}',
     cloudBackupNote: 'Setup guide and script live in tools/lab-inventory/cloud/ (Code.gs & SETUP.md).',
+    cloudLoadingText: 'Loading live lab inventory…',
+    cloudSafetyNote: 'Safety lock: destructive reset/overwrite actions are hidden while connected to cloud.',
   },
   vi: {
     appTitle: 'Kho Phòng Thí Nghiệm',
@@ -621,6 +625,8 @@ const MESSAGES = {
     cloudMissingKey: 'Vui lòng nhập mã phòng lab (LAB_KEY).',
     cloudErrorPrefix: 'Lỗi đồng bộ: {msg}',
     cloudBackupNote: 'Hướng dẫn và mã nguồn nằm tại tools/lab-inventory/cloud/.',
+    cloudLoadingText: 'Đang tải tồn kho trực tuyến…',
+    cloudSafetyNote: 'Bảo vệ chống xóa nhầm: các nút xóa/ghi đè đã được ẩn khi đang đồng bộ đám mây.',
   },
   id: {
     appTitle: 'Inventaris Lab',
@@ -816,6 +822,8 @@ const MESSAGES = {
     cloudMissingKey: 'Masukkan kode akses lab (LAB_KEY).',
     cloudErrorPrefix: 'Sinkronisasi gagal: {msg}',
     cloudBackupNote: 'Panduan dan skrip ada di tools/lab-inventory/cloud/.',
+    cloudLoadingText: 'Memuat inventaris lab secara langsung…',
+    cloudSafetyNote: 'Kunci pengaman: tombol hapus/timpa disembunyikan saat terhubung ke cloud.',
   },
 };
 

@@ -183,11 +183,28 @@ export class LocalStorageAdapter {
   }
 }
 
-export function createInventoryStore(adapter = new LocalStorageAdapter()) {
+export function createInventoryStore(
+  adapter = new LocalStorageAdapter(),
+  { skipSampleInit = false } = {}
+) {
   let state = adapter.load();
   if (!state) {
-    state = createSampleState();
-    adapter.save(state);
+    if (skipSampleInit) {
+      state = {
+        schemaVersion: 1,
+        updatedAt: new Date().toISOString(),
+        isSampleData: false,
+        actors: [],
+        activeActor: '',
+        items: [],
+        deletedItems: [],
+        logs: [],
+        pendingMutations: [],
+      };
+    } else {
+      state = createSampleState();
+      adapter.save(state);
+    }
   }
 
   let cloudConfig = typeof adapter.loadCloudConfig === 'function' ? adapter.loadCloudConfig() : null;
@@ -360,20 +377,25 @@ export function createInventoryStore(adapter = new LocalStorageAdapter()) {
         adapter.saveCloudConfig(cloudConfig);
 
         if (remote.isEmpty) {
-          // Initialize brand-new sheet with current state
-          const pushRes = await remotePostMutation(cloudConfig, {
-            opId: generateId('op'),
-            op: 'replaceAll',
-            state: {
-              items: state.items,
-              logs: state.logs,
-              actors: state.actors,
-              deletedItems: state.deletedItems,
-              isSampleData: state.isSampleData,
-            },
-          });
-          state.pendingMutations = [];
-          if (pushRes.state) applyRemoteState(pushRes.state);
+          // Only push local data to a brand-new sheet if it is real user data (never auto-pollute with fake samples)
+          if (!state.isSampleData && (state.items.length > 0 || state.actors.length > 0)) {
+            const pushRes = await remotePostMutation(cloudConfig, {
+              opId: generateId('op'),
+              op: 'replaceAll',
+              state: {
+                items: state.items,
+                logs: state.logs,
+                actors: state.actors,
+                deletedItems: state.deletedItems,
+                isSampleData: false,
+              },
+            });
+            state.pendingMutations = [];
+            if (pushRes.state) applyRemoteState(pushRes.state);
+          } else {
+            state.pendingMutations = [];
+            applyRemoteState(remote.state);
+          }
         } else {
           state.pendingMutations = [];
           applyRemoteState(remote.state);

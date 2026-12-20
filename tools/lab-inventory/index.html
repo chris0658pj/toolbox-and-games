@@ -270,13 +270,12 @@
             <button type="button" class="btn btn-primary" id="cloud-copy-share-btn" data-i18n="cloudCopyShareBtn">
               📤 複製成員分享連結
             </button>
-            <button type="button" class="btn btn-soft" id="cloud-push-local-btn" data-i18n="cloudPushLocalBtn">
-              ⬆️ 以本機資料覆蓋雲端
-            </button>
             <button type="button" class="btn btn-danger-outline" id="cloud-disconnect-btn" data-i18n="cloudDisconnectBtn">
               斷開雲端連線
             </button>
           </div>
+
+          <p class="form-hint cloud-safety-note" id="cloud-safety-note" data-i18n="cloudSafetyNote" hidden></p>
 
           <div class="divider"></div>
 
@@ -284,15 +283,14 @@
             <button type="button" class="btn btn-primary" id="export-json-btn" data-i18n="exportJsonBtn">
               ⬇️ 匯出完整備份（JSON）
             </button>
+          </div>
+
+          <div class="backup-actions" id="local-danger-actions">
             <label class="btn btn-soft file-btn" for="import-json-input" data-i18n="importJsonBtn">
               ⬆️ 匯入還原備份（JSON）
             </label>
             <input id="import-json-input" type="file" accept="application/json,.json" hidden />
-          </div>
-
-          <div class="divider"></div>
-
-          <div class="backup-actions">
+            <div class="divider"></div>
             <button type="button" class="btn btn-soft" id="reload-sample-btn" data-i18n="reloadSampleBtn">
               🧪 重新載入範例資料
             </button>
