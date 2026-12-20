@@ -57,7 +57,7 @@ function normalizeState(raw) {
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
     isSampleData: Boolean(raw.isSampleData),
     actors,
-    activeActor: actors.includes(activeActor) ? activeActor : (actors[0] || ''),
+    activeActor: actors.includes(activeActor) ? activeActor : '',
     items,
     deletedItems,
     logs,
@@ -206,6 +206,8 @@ export function createInventoryStore(
       adapter.save(state);
     }
   }
+  // Always require explicit user selection on each fresh page load
+  state.activeActor = '';
 
   let cloudConfig = typeof adapter.loadCloudConfig === 'function' ? adapter.loadCloudConfig() : null;
   let syncInFlight = false;
@@ -252,7 +254,7 @@ export function createInventoryStore(
     const next = normalizeState(remoteRaw);
     if (!next) return false;
     const prevActor = state.activeActor;
-    next.activeActor = next.actors.includes(prevActor) ? prevActor : (next.actors[0] || '');
+    next.activeActor = prevActor && next.actors.includes(prevActor) ? prevActor : '';
     next.pendingMutations = state.pendingMutations;
     state = next;
     adapter.save(state);
@@ -542,7 +544,7 @@ export function createInventoryStore(
 
       const resolvedActor = String(actor || state.activeActor || '').trim();
       if (!resolvedActor) {
-        return { ok: false, errorKey: 'errNoFrontActor', error: '請先至後台新增並選擇使用人' };
+        return { ok: false, errorKey: 'selectUserPrompt', error: '請先選擇使用人' };
       }
 
       const reqAmount = roundQty(amount);
@@ -611,7 +613,7 @@ export function createInventoryStore(
 
       const resolvedActor = String(actor || state.activeActor || '').trim();
       if (!resolvedActor) {
-        return { ok: false, errorKey: 'errNoActor', error: '請先至後台新增並選擇人員' };
+        return { ok: false, errorKey: 'selectUserPrompt', error: '請先選擇使用人' };
       }
 
       const addAmount = roundQty(amount);
@@ -655,7 +657,7 @@ export function createInventoryStore(
 
       const resolvedActor = String(actor || state.activeActor || '').trim();
       if (!resolvedActor) {
-        return { ok: false, errorKey: 'errNoActor', error: '請先至後台新增並選擇人員' };
+        return { ok: false, errorKey: 'selectUserPrompt', error: '請先選擇使用人' };
       }
 
       const nextQty = Math.max(0, roundQty(targetQty));
@@ -839,7 +841,7 @@ export function createInventoryStore(
     removeActor(name) {
       const clean = String(name || '').trim();
       state.actors = state.actors.filter((a) => a !== clean);
-      if (state.activeActor === clean) state.activeActor = state.actors[0] || '';
+      if (state.activeActor === clean) state.activeActor = '';
       commit({ op: 'removeActor', name: clean });
     },
 

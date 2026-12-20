@@ -233,6 +233,8 @@ const MESSAGES = {
     cloudBackupNote: '設定教學與後端腳本位於專案 tools/lab-inventory/cloud/（Code.gs 與 SETUP.md）。',
     cloudLoadingText: '正在連線並載入實驗室即時庫存…',
     cloudSafetyNote: '防誤觸保護：雲端連線中已隱藏清空與覆蓋按鈕，避免誤刪全實驗室資料。',
+    selectUserPrompt: '請先選擇使用人',
+    selectUserBadge: '請先選擇',
   },
   en: {
     appTitle: 'Lab Inventory',
@@ -430,6 +432,8 @@ const MESSAGES = {
     cloudBackupNote: 'Setup guide and script live in tools/lab-inventory/cloud/ (Code.gs & SETUP.md).',
     cloudLoadingText: 'Loading live lab inventory…',
     cloudSafetyNote: 'Safety lock: destructive reset/overwrite actions are hidden while connected to cloud.',
+    selectUserPrompt: 'Please select a user first',
+    selectUserBadge: 'Select user',
   },
   vi: {
     appTitle: 'Kho Phòng Thí Nghiệm',
@@ -627,6 +631,8 @@ const MESSAGES = {
     cloudBackupNote: 'Hướng dẫn và mã nguồn nằm tại tools/lab-inventory/cloud/.',
     cloudLoadingText: 'Đang tải tồn kho trực tuyến…',
     cloudSafetyNote: 'Bảo vệ chống xóa nhầm: các nút xóa/ghi đè đã được ẩn khi đang đồng bộ đám mây.',
+    selectUserPrompt: 'Vui lòng chọn người dùng trước',
+    selectUserBadge: 'Chọn tên',
   },
   id: {
     appTitle: 'Inventaris Lab',
@@ -824,6 +830,8 @@ const MESSAGES = {
     cloudBackupNote: 'Panduan dan skrip ada di tools/lab-inventory/cloud/.',
     cloudLoadingText: 'Memuat inventaris lab secara langsung…',
     cloudSafetyNote: 'Kunci pengaman: tombol hapus/timpa disembunyikan saat terhubung ke cloud.',
+    selectUserPrompt: 'Silakan pilih pengguna terlebih dahulu',
+    selectUserBadge: 'Pilih nama',
   },
 };
 

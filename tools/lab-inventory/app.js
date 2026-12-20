@@ -658,6 +658,20 @@ function buildFilterPanel(state) {
   return panel;
 }
 
+function requireActiveActor() {
+  if (store.getState().activeActor) return true;
+  showInfoToast(L('selectUserPrompt'), 2400);
+  const anchor = document.getElementById('actor-selector-anchor');
+  if (anchor) {
+    anchor.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    anchor.classList.remove('is-attention');
+    // Force reflow so rapid clicks re-trigger pulse animation
+    void anchor.offsetWidth;
+    anchor.classList.add('is-attention');
+  }
+  return false;
+}
+
 function populateRequiredActorSelect(selectEl, state) {
   selectEl.textContent = '';
   if (state.actors.length === 0) {
@@ -669,21 +683,34 @@ function populateRequiredActorSelect(selectEl, state) {
     selectEl.append(emptyOpt);
     return;
   }
+  if (!state.activeActor || !state.actors.includes(state.activeActor)) {
+    const promptOpt = document.createElement('option');
+    promptOpt.value = '';
+    promptOpt.textContent = L('selectUserPrompt');
+    promptOpt.disabled = true;
+    promptOpt.selected = true;
+    selectEl.append(promptOpt);
+  }
   for (const name of state.actors) {
     const opt = document.createElement('option');
     opt.value = name;
     opt.textContent = tActor(ui.lang, name);
     selectEl.append(opt);
   }
-  selectEl.value = state.actors.includes(state.activeActor)
-    ? state.activeActor
-    : state.actors[0];
+  if (state.activeActor && state.actors.includes(state.activeActor)) {
+    selectEl.value = state.activeActor;
+  }
 }
 
 function buildFrontActorBar(state) {
   const wrap = el('section');
-  const bar = el('div', 'actor-bar');
+  const needsActor = !state.activeActor;
+  const bar = el('div', `actor-bar${needsActor ? ' needs-actor' : ''}`);
+  bar.id = 'actor-selector-anchor';
   bar.append(el('span', 'actor-label', L('frontUserLabel')));
+  if (needsActor && state.actors.length > 0) {
+    bar.append(el('span', 'actor-required-tag', L('selectUserBadge')));
+  }
 
   const strip = el('div', 'chip-strip');
   if (state.actors.length === 0) {
@@ -707,12 +734,17 @@ function buildFrontActorBar(state) {
 }
 
 function buildAdminActorsCard(state) {
-  const card = el('section', 'admin-actors-card');
+  const needsActor = !state.activeActor;
+  const card = el('section', `admin-actors-card${needsActor ? ' needs-actor' : ''}`);
+  card.id = 'actor-selector-anchor';
   const head = el('div', 'admin-actors-head');
-  head.append(
-    el('span', 'admin-actors-title', L('adminActorsTitle')),
-    el('span', 'form-hint', L('actorCount', { count: state.actors.length }))
-  );
+  const titleGroup = el('div', 'item-meta');
+  titleGroup.style.marginTop = '0';
+  titleGroup.append(el('span', 'admin-actors-title', L('adminActorsTitle')));
+  if (needsActor && state.actors.length > 0) {
+    titleGroup.append(el('span', 'actor-required-tag', L('selectUserBadge')));
+  }
+  head.append(titleGroup, el('span', 'form-hint', L('actorCount', { count: state.actors.length })));
   card.append(head);
 
   const list = el('div', 'admin-actors-list');
@@ -819,17 +851,20 @@ function buildFrontCard(item) {
   }
 
   const actions = el('div', 'card-actions');
+  const locked = !store.getState().activeActor;
   const stepLabel = formatQty(item.quickStep);
   const useBtn = el(
     'button',
-    'btn btn-primary btn-checkout',
+    `btn btn-primary btn-checkout${locked && item.quantity > 0 ? ' is-locked' : ''}`,
     item.quantity <= 0
       ? L('outOfStockBtn')
       : L('quickUseBtn', { step: stepLabel, unit: unitDisplay })
   );
   useBtn.type = 'button';
   useBtn.disabled = item.quantity <= 0;
+  if (locked && item.quantity > 0) useBtn.setAttribute('aria-disabled', 'true');
   useBtn.addEventListener('click', () => {
+    if (!requireActiveActor()) return;
     const res = store.useItem(item.id, item.quickStep);
     if (!res.ok) {
       showInfoToast(errMsg(res));
@@ -847,10 +882,18 @@ function buildFrontCard(item) {
     );
   });
 
-  const customBtn = el('button', 'btn btn-soft btn-custom', L('customBtn'));
+  const customBtn = el(
+    'button',
+    `btn btn-soft btn-custom${locked && item.quantity > 0 ? ' is-locked' : ''}`,
+    L('customBtn')
+  );
   customBtn.type = 'button';
   customBtn.disabled = item.quantity <= 0;
-  customBtn.addEventListener('click', () => openCheckoutModal(item));
+  if (locked && item.quantity > 0) customBtn.setAttribute('aria-disabled', 'true');
+  customBtn.addEventListener('click', () => {
+    if (!requireActiveActor()) return;
+    openCheckoutModal(item);
+  });
 
   actions.append(useBtn, customBtn);
   card.append(actions);
@@ -869,9 +912,12 @@ function buildAdminCard(item) {
   }
 
   const actions = el('div', 'admin-actions-row');
-  const plus1 = el('button', 'btn btn-admin', '+1');
+  const locked = !store.getState().activeActor;
+  const plus1 = el('button', `btn btn-admin${locked ? ' is-locked' : ''}`, '+1');
   plus1.type = 'button';
+  if (locked) plus1.setAttribute('aria-disabled', 'true');
   plus1.addEventListener('click', () => {
+    if (!requireActiveActor()) return;
     const res = store.restockItem(item.id, 1, {
       actor: store.getState().activeActor,
       note: '後台快速補貨',
@@ -886,13 +932,19 @@ function buildAdminCard(item) {
     );
   });
 
-  const editBtn = el('button', 'btn btn-soft', L('editBtn'));
+  const editBtn = el('button', `btn btn-soft${locked ? ' is-locked' : ''}`, L('editBtn'));
   editBtn.type = 'button';
-  editBtn.addEventListener('click', () => openItemModal(item));
+  if (locked) editBtn.setAttribute('aria-disabled', 'true');
+  editBtn.addEventListener('click', () => {
+    if (!requireActiveActor()) return;
+    openItemModal(item);
+  });
 
-  const delBtn = el('button', 'btn btn-danger-outline', L('deleteBtn'));
+  const delBtn = el('button', `btn btn-danger-outline${locked ? ' is-locked' : ''}`, L('deleteBtn'));
   delBtn.type = 'button';
+  if (locked) delBtn.setAttribute('aria-disabled', 'true');
   delBtn.addEventListener('click', async () => {
+    if (!requireActiveActor()) return;
     const ok = await askConfirm({
       title: L('confirmDeleteTitle'),
       message: L('confirmDeleteMsg', { name: itemDisplayName }),

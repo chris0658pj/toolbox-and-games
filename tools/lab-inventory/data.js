@@ -233,7 +233,7 @@ export function createSampleState() {
     updatedAt: new Date(now).toISOString(),
     isSampleData: true,
     actors: ['值班人員'],
-    activeActor: '值班人員',
+    activeActor: '',
     items,
     deletedItems: [],
     logs,

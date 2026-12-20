@@ -450,6 +450,39 @@ textarea {
   max-width: 100%;
 }
 
+.actor-bar.needs-actor,
+.admin-actors-card.needs-actor {
+  border-color: var(--warn);
+  background: #fffbeb;
+}
+
+.is-attention {
+  animation: actorPulse 0.45s ease 2;
+}
+
+@keyframes actorPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(217, 119, 6, 0); }
+  50% { box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.38); }
+}
+
+.actor-required-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--warn-soft);
+  color: #92400e;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.btn.is-locked {
+  opacity: 0.52;
+  filter: grayscale(0.25);
+}
+
 .actor-label {
   font-size: 0.78rem;
   font-weight: 700;
