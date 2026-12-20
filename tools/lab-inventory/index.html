@@ -28,15 +28,13 @@
         <div class="brand">
           <img
             class="brand-icon"
+            id="brand-icon"
             src="./icons/icon.svg"
-            alt=""
-            width="38"
-            height="38"
+            alt="實驗室庫存管家"
+            title="實驗室庫存管家"
+            width="36"
+            height="36"
           />
-          <div class="brand-text">
-            <h1 id="brand-title" data-i18n="appTitle">實驗室庫存管家</h1>
-            <p class="brand-sub" id="mode-subtitle">前台・快速登記使用量</p>
-          </div>
         </div>
 
         <div class="header-actions">
@@ -151,57 +149,6 @@
       </form>
     </dialog>
 
-    <!-- Restock / Adjust Dialog -->
-    <dialog id="adjust-dialog" class="modal">
-      <form method="dialog" class="modal-card" id="adjust-form">
-        <div class="modal-head">
-          <h2 data-i18n="adjustTitle">補貨與庫存盤點</h2>
-          <button type="button" class="modal-close" data-close-dialog="adjust-dialog" data-i18n-aria="closeAria" aria-label="關閉">✕</button>
-        </div>
-        <div class="modal-body">
-          <div class="modal-item-summary">
-            <strong id="adjust-item-name"></strong>
-            <span id="adjust-item-stock"></span>
-          </div>
-
-          <div class="segmented" role="group" aria-label="調整方式">
-            <button type="button" class="seg-btn is-active" data-adjust-mode="restock" data-i18n="adjustModeRestock">➕ 補貨入庫</button>
-            <button type="button" class="seg-btn" data-adjust-mode="set" data-i18n="adjustModeSet">📏 盤點設為</button>
-          </div>
-
-          <label class="field">
-            <span id="adjust-amount-label">補貨數量</span>
-            <div class="stepper-row">
-              <button type="button" class="btn btn-soft stepper-btn" data-step-target="adjust-amount" data-step-delta="-1">−1</button>
-              <input id="adjust-amount" type="number" inputmode="decimal" min="0" step="any" required />
-              <button type="button" class="btn btn-soft stepper-btn" data-step-target="adjust-amount" data-step-delta="1">+1</button>
-            </div>
-          </label>
-          <div class="quick-fill-row" id="adjust-quick-row">
-            <button type="button" class="mini-pill" data-adjust-fill="1">+1</button>
-            <button type="button" class="mini-pill" data-adjust-fill="5">+5</button>
-            <button type="button" class="mini-pill" data-adjust-fill="10">+10</button>
-            <button type="button" class="mini-pill" data-adjust-fill="20">+20</button>
-          </div>
-          <p class="hint-line" id="adjust-preview"></p>
-
-          <label class="field">
-            <span data-i18n="adjustActorLabel">操作人員 *</span>
-            <select id="adjust-actor" required></select>
-          </label>
-          <label class="field">
-            <span data-i18n="noteOptional">備註（選填）</span>
-            <input id="adjust-note" type="text" maxlength="80" data-i18n-placeholder="adjustNotePlaceholder" placeholder="例如：廠商到貨、月底實盤" />
-          </label>
-          <p class="form-error" id="adjust-error" hidden></p>
-        </div>
-        <div class="modal-foot">
-          <button type="button" class="btn btn-soft" data-close-dialog="adjust-dialog" data-i18n="cancel">取消</button>
-          <button type="submit" class="btn btn-admin" data-i18n="saveChanges">儲存變更</button>
-        </div>
-      </form>
-    </dialog>
-
     <!-- Add / Edit Item Dialog -->
     <dialog id="item-dialog" class="modal">
       <form method="dialog" class="modal-card" id="item-form">
@@ -233,8 +180,12 @@
 
           <div class="field-grid-2">
             <label class="field" id="item-qty-wrap">
-              <span data-i18n="itemInitQtyLabel">初始數量</span>
-              <input id="item-qty" type="number" inputmode="decimal" min="0" step="any" value="0" />
+              <span id="item-qty-label" data-i18n="itemInitQtyLabel">初始數量</span>
+              <div class="stepper-row stepper-compact">
+                <button type="button" class="btn btn-soft stepper-btn" data-step-target="item-qty" data-step-delta="-1">−1</button>
+                <input id="item-qty" type="number" inputmode="decimal" min="0" step="any" value="0" />
+                <button type="button" class="btn btn-soft stepper-btn" data-step-target="item-qty" data-step-delta="1">+1</button>
+              </div>
             </label>
             <label class="field">
               <span data-i18n="itemUnitLabel">單位</span>
@@ -243,6 +194,11 @@
             </label>
           </div>
           <div class="unit-quick-row" id="unit-quick-row" data-i18n-aria="itemUnitAria" aria-label="常用單位快選"></div>
+
+          <label class="field">
+            <span data-i18n="itemActorLabel">操作人員</span>
+            <select id="item-actor"></select>
+          </label>
 
           <div class="field-grid-2">
             <label class="field">

@@ -44,9 +44,8 @@ const ui = {
   logItem: 'ALL',
   logSearch: '',
   activeCheckoutItemId: null,
-  activeAdjustItemId: null,
-  adjustMode: 'restock', // 'restock' | 'set'
   editingItemId: null,
+  editingPrevQty: 0,
   undoLogId: null,
 };
 
@@ -54,7 +53,7 @@ let undoTimer = null;
 let infoTimer = null;
 
 // DOM refs
-const modeSubtitle = document.getElementById('mode-subtitle');
+const brandIcon = document.getElementById('brand-icon');
 const themeColorMeta = document.getElementById('theme-color-meta');
 const statusPill = document.getElementById('status-pill');
 const statusText = document.getElementById('status-text');
@@ -81,18 +80,6 @@ const checkoutActor = document.getElementById('checkout-actor');
 const checkoutNote = document.getElementById('checkout-note');
 const checkoutError = document.getElementById('checkout-error');
 
-const adjustDialog = document.getElementById('adjust-dialog');
-const adjustForm = document.getElementById('adjust-form');
-const adjustItemName = document.getElementById('adjust-item-name');
-const adjustItemStock = document.getElementById('adjust-item-stock');
-const adjustAmountLabel = document.getElementById('adjust-amount-label');
-const adjustAmount = document.getElementById('adjust-amount');
-const adjustQuickRow = document.getElementById('adjust-quick-row');
-const adjustPreview = document.getElementById('adjust-preview');
-const adjustActor = document.getElementById('adjust-actor');
-const adjustNote = document.getElementById('adjust-note');
-const adjustError = document.getElementById('adjust-error');
-
 const itemDialog = document.getElementById('item-dialog');
 const itemDialogTitle = document.getElementById('item-dialog-title');
 const itemForm = document.getElementById('item-form');
@@ -100,9 +87,10 @@ const itemNameInput = document.getElementById('item-name');
 const itemCategorySelect = document.getElementById('item-category');
 const itemZoneSelect = document.getElementById('item-zone');
 const itemLocationDetail = document.getElementById('item-location-detail');
-const itemQtyWrap = document.getElementById('item-qty-wrap');
+const itemQtyLabel = document.getElementById('item-qty-label');
 const itemQtyInput = document.getElementById('item-qty');
 const itemUnitInput = document.getElementById('item-unit');
+const itemActorSelect = document.getElementById('item-actor');
 const unitQuickRow = document.getElementById('unit-quick-row');
 const itemMinInput = document.getElementById('item-min');
 const itemStepInput = document.getElementById('item-step');
@@ -228,6 +216,8 @@ function applyStaticTranslations() {
     node.setAttribute('aria-label', L(node.dataset.i18nAria));
   });
 
+  brandIcon.alt = L('appTitle');
+  brandIcon.title = L('appTitle');
   langBtn.textContent = L('langToggleLabel');
   langBtn.setAttribute('aria-label', L('langToggleAria'));
   logsBtn.textContent = L('logsBtn');
@@ -237,19 +227,11 @@ function applyStaticTranslations() {
   updateStatusPill();
   populateFormOptions();
 
-  const subtitleKey =
-    ui.mode === 'admin'
-      ? 'subtitleAdmin'
-      : ui.mode === 'logs'
-      ? 'subtitleLogs'
-      : 'subtitleFront';
-  modeSubtitle.textContent = L(subtitleKey);
-
   if (itemDialog.open) {
     itemDialogTitle.textContent = ui.editingItemId ? L('itemTitleEdit') : L('itemTitleAdd');
-  }
-  if (adjustDialog.open) {
-    syncAdjustModeUI(false);
+    itemQtyLabel.textContent = ui.editingItemId
+      ? L('itemCurrentQtyLabel')
+      : L('itemInitQtyLabel');
   }
 }
 
@@ -418,9 +400,9 @@ function askConfirm({
 
 // Mode switching
 const MODE_META = {
-  front: { subtitleKey: 'subtitleFront', themeColor: '#0f766e' },
-  admin: { subtitleKey: 'subtitleAdmin', themeColor: '#4338ca' },
-  logs: { subtitleKey: 'subtitleLogs', themeColor: '#334155' },
+  front: { themeColor: '#0f766e' },
+  admin: { themeColor: '#4338ca' },
+  logs: { themeColor: '#334155' },
 };
 
 function setMode(nextMode) {
@@ -430,7 +412,6 @@ function setMode(nextMode) {
   ui.mode = nextMode;
   document.body.dataset.mode = nextMode;
   const meta = MODE_META[nextMode] || MODE_META.front;
-  modeSubtitle.textContent = L(meta.subtitleKey);
   themeColorMeta.setAttribute('content', meta.themeColor);
 
   document.querySelectorAll('[data-mode-tab]').forEach((btn) => {
@@ -826,7 +807,7 @@ function buildAdminCard(item) {
   }
 
   const actions = el('div', 'admin-actions-row');
-  const plus1 = el('button', 'btn btn-soft', '+1');
+  const plus1 = el('button', 'btn btn-admin', '+1');
   plus1.type = 'button';
   plus1.addEventListener('click', () => {
     const res = store.restockItem(item.id, 1, {
@@ -842,27 +823,6 @@ function buildAdminCard(item) {
       res.log.id
     );
   });
-
-  const plus5 = el('button', 'btn btn-soft', '+5');
-  plus5.type = 'button';
-  plus5.addEventListener('click', () => {
-    const res = store.restockItem(item.id, 5, {
-      actor: store.getState().activeActor,
-      note: '後台快速補貨',
-    });
-    if (!res.ok) {
-      showInfoToast(errMsg(res));
-      return;
-    }
-    showUndoToast(
-      L('restockedToast', { name: itemDisplayName, delta: '5', unit: unitDisplay }),
-      res.log.id
-    );
-  });
-
-  const adjustBtn = el('button', 'btn btn-admin', L('adjustBtn'));
-  adjustBtn.type = 'button';
-  adjustBtn.addEventListener('click', () => openAdjustModal(item));
 
   const editBtn = el('button', 'btn btn-soft', L('editBtn'));
   editBtn.type = 'button';
@@ -882,7 +842,7 @@ function buildAdminCard(item) {
     if (res.ok) showInfoToast(L('itemDeletedToast', { name: itemDisplayName }));
   });
 
-  actions.append(plus1, plus5, adjustBtn, editBtn, delBtn);
+  actions.append(plus1, editBtn, delBtn);
   card.append(actions);
 
   const footer = el('div', 'admin-meta-footer');
@@ -1161,91 +1121,34 @@ function openCheckoutModal(item) {
   openDialog(checkoutDialog);
 }
 
-function updateAdjustPreview() {
-  const state = store.getState();
-  const item = state.items.find((i) => i.id === ui.activeAdjustItemId);
-  if (!item) return;
-  const unitDisplay = tUnit(ui.lang, item.unit);
-  const val = roundQty(adjustAmount.value);
-  if (ui.adjustMode === 'restock') {
-    const add = Math.max(0, val);
-    const after = roundQty(item.quantity + add);
-    adjustPreview.textContent = L('adjustPreviewRestock', {
-      before: formatQty(item.quantity),
-      add: formatQty(add),
-      after: formatQty(after),
-      unit: unitDisplay,
-    });
-  } else {
-    const target = Math.max(0, val);
-    const delta = roundQty(target - item.quantity);
-    const sign = delta > 0 ? `+${formatQty(delta)}` : formatQty(delta);
-    adjustPreview.textContent = L('adjustPreviewSet', {
-      target: formatQty(target),
-      unit: unitDisplay,
-      delta: sign,
-    });
-  }
-}
-
-function syncAdjustModeUI(resetValue = true) {
-  const state = store.getState();
-  const item = state.items.find((i) => i.id === ui.activeAdjustItemId);
-  document.querySelectorAll('[data-adjust-mode]').forEach((btn) => {
-    btn.classList.toggle('is-active', btn.dataset.adjustMode === ui.adjustMode);
-  });
-  if (ui.adjustMode === 'restock') {
-    adjustAmountLabel.textContent = L('adjustLabelRestock');
-    adjustQuickRow.hidden = false;
-    if (resetValue) adjustAmount.value = '5';
-  } else {
-    adjustAmountLabel.textContent = L('adjustLabelSet');
-    adjustQuickRow.hidden = true;
-    if (resetValue) adjustAmount.value = item ? String(item.quantity) : '0';
-  }
-  updateAdjustPreview();
-}
-
-function openAdjustModal(item) {
-  const state = store.getState();
-  ui.activeAdjustItemId = item.id;
-  ui.adjustMode = 'restock';
-  adjustItemName.textContent = tText(ui.lang, item.name);
-  adjustItemStock.textContent = L('currentStock', {
-    qty: formatQty(item.quantity),
-    unit: tUnit(ui.lang, item.unit),
-  });
-  populateRequiredActorSelect(adjustActor, state);
-  adjustNote.value = '';
-  adjustError.hidden = true;
-  syncAdjustModeUI(true);
-  openDialog(adjustDialog);
-}
-
 function openItemModal(item) {
+  const state = store.getState();
   ui.editingItemId = item ? item.id : null;
+  ui.editingPrevQty = item ? roundQty(item.quantity) : 0;
   itemError.hidden = true;
+  populateRequiredActorSelect(itemActorSelect, state);
 
   if (item) {
     itemDialogTitle.textContent = L('itemTitleEdit');
+    itemQtyLabel.textContent = L('itemCurrentQtyLabel');
     itemNameInput.value = item.name;
     itemCategorySelect.value = CATEGORIES.includes(item.category) ? item.category : '其他';
     itemZoneSelect.value = STORAGE_ZONES.some((z) => z.value === item.storageZone)
       ? item.storageZone
       : '其他';
     itemLocationDetail.value = item.storageDetail;
-    itemQtyWrap.hidden = true;
+    itemQtyInput.value = String(item.quantity);
     itemUnitInput.value = item.unit;
     itemMinInput.value = String(item.minStock);
     itemStepInput.value = String(item.quickStep);
     itemNoteInput.value = item.note;
   } else {
     itemDialogTitle.textContent = L('itemTitleAdd');
+    itemQtyLabel.textContent = L('itemInitQtyLabel');
     itemNameInput.value = '';
     itemCategorySelect.value = CATEGORIES[0];
     itemZoneSelect.value = '室溫櫃';
     itemLocationDetail.value = '';
-    itemQtyWrap.hidden = false;
     itemQtyInput.value = '1';
     itemUnitInput.value = ui.lang === 'en' ? 'box' : '盒';
     itemMinInput.value = '2';
@@ -1288,25 +1191,9 @@ document.querySelectorAll('[data-step-target]').forEach((btn) => {
     const min = Number(input.min || 0);
     const next = Math.max(min, roundQty((Number(input.value) || 0) + delta));
     input.value = String(next);
-    if (input === adjustAmount) updateAdjustPreview();
   });
 });
 
-document.querySelectorAll('[data-adjust-mode]').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    ui.adjustMode = btn.dataset.adjustMode;
-    syncAdjustModeUI(true);
-  });
-});
-
-document.querySelectorAll('[data-adjust-fill]').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    adjustAmount.value = btn.dataset.adjustFill;
-    updateAdjustPreview();
-  });
-});
-
-adjustAmount.addEventListener('input', updateAdjustPreview);
 itemUnitInput.addEventListener('input', syncUnitChips);
 
 undoToastBtn.addEventListener('click', () => {
@@ -1357,47 +1244,10 @@ checkoutForm.addEventListener('submit', (e) => {
   );
 });
 
-adjustForm.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const actorVal = adjustActor.value.trim();
-  if (!actorVal) {
-    adjustError.textContent = L('adjustActorError');
-    adjustError.hidden = false;
-    return;
-  }
-  store.setActiveActor(actorVal);
-  const amount = roundQty(adjustAmount.value);
-  const note = adjustNote.value.trim();
-
-  let res;
-  if (ui.adjustMode === 'restock') {
-    res = store.restockItem(ui.activeAdjustItemId, amount, { actor: actorVal, note });
-  } else {
-    res = store.adjustItemQuantity(ui.activeAdjustItemId, amount, { actor: actorVal, note });
-  }
-
-  if (!res.ok) {
-    adjustError.textContent = errMsg(res);
-    adjustError.hidden = false;
-    return;
-  }
-  closeDialog(adjustDialog);
-  if (res.unchanged) {
-    showInfoToast(L('adjustUnchanged'));
-  } else {
-    showUndoToast(
-      L('adjustDoneToast', {
-        name: tText(ui.lang, res.item.name),
-        qty: formatQty(res.item.quantity),
-        unit: tUnit(ui.lang, res.item.unit),
-      }),
-      res.log.id
-    );
-  }
-});
-
 itemForm.addEventListener('submit', (e) => {
   e.preventDefault();
+  const nextQty = Math.max(0, roundQty(itemQtyInput.value));
+  const actorVal = itemActorSelect.value.trim();
   const payload = {
     name: itemNameInput.value.trim(),
     category: itemCategorySelect.value,
@@ -1417,17 +1267,47 @@ itemForm.addEventListener('submit', (e) => {
 
   let res;
   if (ui.editingItemId) {
+    const qtyChanged = nextQty !== ui.editingPrevQty;
+    if (qtyChanged && !actorVal) {
+      itemError.textContent = L('adjustActorError');
+      itemError.hidden = false;
+      return;
+    }
     res = store.updateItem(ui.editingItemId, payload);
+    if (!res.ok) {
+      itemError.textContent = errMsg(res);
+      itemError.hidden = false;
+      return;
+    }
+    if (qtyChanged) {
+      store.setActiveActor(actorVal);
+      const qRes =
+        nextQty > ui.editingPrevQty
+          ? store.restockItem(ui.editingItemId, roundQty(nextQty - ui.editingPrevQty), {
+              actor: actorVal,
+              note: '',
+            })
+          : store.adjustItemQuantity(ui.editingItemId, nextQty, {
+              actor: actorVal,
+              note: '',
+            });
+      if (!qRes.ok) {
+        itemError.textContent = errMsg(qRes);
+        itemError.hidden = false;
+        return;
+      }
+    }
   } else {
-    payload.quantity = Math.max(0, roundQty(itemQtyInput.value));
-    res = store.addItem(payload);
+    payload.quantity = nextQty;
+    if (actorVal) store.setActiveActor(actorVal);
+    res = store.addItem(payload, { actor: actorVal });
+    if (!res.ok) {
+      itemError.textContent = errMsg(res);
+      itemError.hidden = false;
+      return;
+    }
   }
 
-  if (!res.ok) {
-    itemError.textContent = errMsg(res);
-    itemError.hidden = false;
-    return;
-  }
   closeDialog(itemDialog);
   showInfoToast(
     ui.editingItemId
@@ -1489,7 +1369,7 @@ clearAllBtn.addEventListener('click', async () => {
 });
 
 // Close dialogs when tapping backdrop
-for (const dlg of [checkoutDialog, adjustDialog, itemDialog, backupDialog]) {
+for (const dlg of [checkoutDialog, itemDialog, backupDialog]) {
   dlg.addEventListener('click', (e) => {
     if (e.target === dlg) closeDialog(dlg);
   });
