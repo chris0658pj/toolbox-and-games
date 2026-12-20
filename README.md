@@ -26,6 +26,8 @@ toolbox-and-games/
 │   ├── main.js                          # 主頁渲染、分類篩選與路由
 │   └── registry.js                      # 小工具／小遊戲模組註冊表
 ├── styles/main.css                      # 深色玻璃風格與觸控版面
+├── tools/                               # 獨立小工具保留目錄
+├── games/                               # 獨立小遊戲保留目錄
 ├── index.html                           # 應用程式入口
 ├── manifest.webmanifest                 # PWA 安裝設定檔
 └── sw.js                                # 離線快取 Service Worker
