@@ -13,6 +13,7 @@
 | App | 說明 | 獨立網址 |
 | --- | --- | --- |
 | **🪙 金錢卦・六爻卜卦** | 墨金東方禪意風、手機搖一搖＋點擊擲幣起卦、64 卦離線排盤（本卦／互卦／變卦／動爻）與一鍵跳轉 ChatGPT／Gemini／系統分享（iOS 捷徑）解卦 | `https://chris0658pj.github.io/toolbox-and-games/tools/iching/` |
+| **🧪 實驗室庫存管家** | 前台即時領用（含 Undo 防誤觸）、後台品項增修與補貨盤點、溫層／分類篩選、低庫存警示與待補貨清單、異動流水帳與 Excel CSV 匯出（純離線＋預留雲端同步介面） | `https://chris0658pj.github.io/toolbox-and-games/tools/lab-inventory/` |
 
 > 根目錄 `https://chris0658pj.github.io/toolbox-and-games/` 僅作為輕量書籤目錄頁，方便快速點進各個獨立 App；點進去後再用 Safari「分享 → 加入主畫面」單獨安裝。
 
@@ -38,7 +39,18 @@ toolbox-and-games/
 │       ├── pwa.js
 │       └── icons/
 └── tools/
-    └── README.md
+    ├── README.md
+    ├── iching/                          # 獨立 PWA：金錢卦・六爻卜卦
+    └── lab-inventory/                   # 獨立 PWA：實驗室庫存管家
+        ├── index.html
+        ├── manifest.webmanifest
+        ├── sw.js                        # 獨立快取前綴 lab-inventory-standalone-*
+        ├── styles.css
+        ├── app.js
+        ├── data.js
+        ├── storage.js
+        ├── pwa.js
+        └── icons/
 ```
 
 ## 新增獨立 App 慣例

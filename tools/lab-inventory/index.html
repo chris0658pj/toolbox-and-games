@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0f766e" id="theme-color-meta" />
+    <meta
+      name="description"
+      content="實驗室耗材與試劑庫存管理：前台即時領用、後台品項與補貨管理、低庫存警示與異動流水帳"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="實驗室庫存" />
+    <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="stylesheet" href="./styles.css" />
+    <title>實驗室庫存管家</title>
+  </head>
+  <body data-mode="front">
+    <div class="mode-strip" aria-hidden="true"></div>
+
+    <div class="app-shell">
+      <header class="app-header">
+        <div class="brand">
+          <img
+            class="brand-icon"
+            src="./icons/icon.svg"
+            alt=""
+            width="38"
+            height="38"
+          />
+          <div class="brand-text">
+            <h1>實驗室庫存管家</h1>
+            <p class="brand-sub" id="mode-subtitle">前台・快速登記使用量</p>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <span class="status-pill" id="status-pill" data-state="checking">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="status-text">連線預覽</span>
+          </span>
+          <button
+            class="icon-btn"
+            id="backup-btn"
+            type="button"
+            aria-label="備份與同步設定"
+          >
+            💾 <span class="hide-xs">備份</span>
+          </button>
+        </div>
+      </header>
+
+      <nav class="mode-tabs" role="tablist" aria-label="功能切換">
+        <button
+          class="mode-tab is-active"
+          type="button"
+          role="tab"
+          data-mode-tab="front"
+          aria-selected="true"
+        >
+          🧪 前台・使用
+        </button>
+        <button
+          class="mode-tab"
+          type="button"
+          role="tab"
+          data-mode-tab="admin"
+          aria-selected="false"
+        >
+          ⚙️ 後台・管理
+          <span class="tab-badge" id="alert-tab-badge" hidden>0</span>
+        </button>
+        <button
+          class="mode-tab"
+          type="button"
+          role="tab"
+          data-mode-tab="logs"
+          aria-selected="false"
+        >
+          📋 流水帳
+        </button>
+      </nav>
+
+      <main id="lab-app" class="app-main"></main>
+    </div>
+
+    <!-- Undo Toast -->
+    <div class="toast toast-undo" id="undo-toast" role="status" aria-live="polite" hidden>
+      <span id="undo-toast-text">已登記領用</span>
+      <button class="toast-btn" id="undo-toast-btn" type="button">↩️ 復原</button>
+    </div>
+
+    <!-- Generic feedback toast -->
+    <div class="toast toast-info" id="info-toast" role="status" aria-live="polite" hidden>
+      <span id="info-toast-text"></span>
+    </div>
+
+    <!-- Update Toast -->
+    <div class="toast toast-update" id="update-toast" role="status" hidden>
+      <span>已有新版本可用</span>
+      <button class="toast-btn" id="update-reload-btn" type="button">立即更新</button>
+    </div>
+
+    <!-- Custom Checkout Dialog -->
+    <dialog id="checkout-dialog" class="modal">
+      <form method="dialog" class="modal-card" id="checkout-form">
+        <div class="modal-head">
+          <h2>自訂領用數量</h2>
+          <button type="button" class="modal-close" data-close-dialog="checkout-dialog" aria-label="關閉">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="modal-item-summary">
+            <strong id="checkout-item-name"></strong>
+            <span id="checkout-item-stock"></span>
+          </div>
+          <label class="field">
+            <span>本次領用數量</span>
+            <div class="stepper-row">
+              <button type="button" class="btn btn-soft stepper-btn" data-step-target="checkout-amount" data-step-delta="-1">−1</button>
+              <input id="checkout-amount" type="number" inputmode="decimal" min="0.001" step="any" required />
+              <button type="button" class="btn btn-soft stepper-btn" data-step-target="checkout-amount" data-step-delta="1">+1</button>
+            </div>
+          </label>
+          <label class="field">
+            <span>領用人員（選填）</span>
+            <input id="checkout-actor" type="text" maxlength="20" placeholder="例如：王小明、B組" />
+          </label>
+          <label class="field">
+            <span>備註（選填）</span>
+            <input id="checkout-note" type="text" maxlength="80" placeholder="例如：實驗批號、用途" />
+          </label>
+          <p class="form-error" id="checkout-error" hidden></p>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-soft" data-close-dialog="checkout-dialog">取消</button>
+          <button type="submit" class="btn btn-primary">確認領用</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Restock / Adjust Dialog -->
+    <dialog id="adjust-dialog" class="modal">
+      <form method="dialog" class="modal-card" id="adjust-form">
+        <div class="modal-head">
+          <h2>補貨與庫存盤點</h2>
+          <button type="button" class="modal-close" data-close-dialog="adjust-dialog" aria-label="關閉">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="modal-item-summary">
+            <strong id="adjust-item-name"></strong>
+            <span id="adjust-item-stock"></span>
+          </div>
+
+          <div class="segmented" role="group" aria-label="調整方式">
+            <button type="button" class="seg-btn is-active" data-adjust-mode="restock">➕ 補貨入庫</button>
+            <button type="button" class="seg-btn" data-adjust-mode="set">📏 盤點設為</button>
+          </div>
+
+          <label class="field">
+            <span id="adjust-amount-label">補貨數量</span>
+            <div class="stepper-row">
+              <button type="button" class="btn btn-soft stepper-btn" data-step-target="adjust-amount" data-step-delta="-1">−1</button>
+              <input id="adjust-amount" type="number" inputmode="decimal" min="0" step="any" required />
+              <button type="button" class="btn btn-soft stepper-btn" data-step-target="adjust-amount" data-step-delta="1">+1</button>
+            </div>
+          </label>
+          <div class="quick-fill-row" id="adjust-quick-row">
+            <button type="button" class="mini-pill" data-adjust-fill="1">+1</button>
+            <button type="button" class="mini-pill" data-adjust-fill="5">+5</button>
+            <button type="button" class="mini-pill" data-adjust-fill="10">+10</button>
+            <button type="button" class="mini-pill" data-adjust-fill="20">+20</button>
+          </div>
+          <p class="hint-line" id="adjust-preview"></p>
+
+          <label class="field">
+            <span>備註（選填）</span>
+            <input id="adjust-note" type="text" maxlength="80" placeholder="例如：廠商到貨、月底實盤" />
+          </label>
+          <p class="form-error" id="adjust-error" hidden></p>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-soft" data-close-dialog="adjust-dialog">取消</button>
+          <button type="submit" class="btn btn-admin">儲存變更</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Add / Edit Item Dialog -->
+    <dialog id="item-dialog" class="modal">
+      <form method="dialog" class="modal-card" id="item-form">
+        <div class="modal-head">
+          <h2 id="item-dialog-title">新增品項</h2>
+          <button type="button" class="modal-close" data-close-dialog="item-dialog" aria-label="關閉">✕</button>
+        </div>
+        <div class="modal-body">
+          <label class="field">
+            <span>品項名稱 *</span>
+            <input id="item-name" type="text" maxlength="60" placeholder="例如：200 µL 濾芯 Tip" required />
+          </label>
+
+          <div class="field-grid-2">
+            <label class="field">
+              <span>分類</span>
+              <select id="item-category"></select>
+            </label>
+            <label class="field">
+              <span>溫層／存放區</span>
+              <select id="item-zone"></select>
+            </label>
+          </div>
+
+          <label class="field">
+            <span>詳細存放位置（選填）</span>
+            <input id="item-location-detail" type="text" maxlength="40" placeholder="例如：A2 上層、Box 3" />
+          </label>
+
+          <div class="field-grid-2">
+            <label class="field" id="item-qty-wrap">
+              <span>初始數量</span>
+              <input id="item-qty" type="number" inputmode="decimal" min="0" step="any" value="0" />
+            </label>
+            <label class="field">
+              <span>單位</span>
+              <input id="item-unit" type="text" list="unit-options" maxlength="10" placeholder="盒" required />
+              <datalist id="unit-options"></datalist>
+            </label>
+          </div>
+
+          <div class="field-grid-2">
+            <label class="field">
+              <span>低庫存警戒值</span>
+              <input id="item-min" type="number" inputmode="decimal" min="0" step="any" value="2" />
+            </label>
+            <label class="field">
+              <span>前台每次快速扣量</span>
+              <input id="item-step" type="number" inputmode="decimal" min="0.001" step="any" value="1" />
+            </label>
+          </div>
+
+          <label class="field">
+            <span>備註（選填，如規格、廠牌、貨號）</span>
+            <input id="item-note" type="text" maxlength="100" placeholder="例如：每盒 96 支、Cat.#1234" />
+          </label>
+          <p class="form-error" id="item-error" hidden></p>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-soft" data-close-dialog="item-dialog">取消</button>
+          <button type="submit" class="btn btn-admin" id="item-submit-btn">儲存品項</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Backup & Sync Settings Dialog -->
+    <dialog id="backup-dialog" class="modal">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2>備份與儲存模式</h2>
+          <button type="button" class="modal-close" data-close-dialog="backup-dialog" aria-label="關閉">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="sync-status-card">
+            <div class="sync-status-title">
+              <span class="sync-dot"></span>
+              <strong>純本機離線模式</strong>
+            </div>
+            <p class="sync-status-desc">
+              所有庫存與流水帳只存在這台裝置中，斷網也能秒開使用。資料架構已預留雲端同步介面，之後可無痛擴充接上 Google Sheets 或資料庫。
+            </p>
+          </div>
+
+          <div class="backup-actions">
+            <button type="button" class="btn btn-primary" id="export-json-btn">
+              ⬇️ 匯出完整備份（JSON）
+            </button>
+            <label class="btn btn-soft file-btn" for="import-json-input">
+              ⬆️ 匯入還原備份（JSON）
+            </label>
+            <input id="import-json-input" type="file" accept="application/json,.json" hidden />
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="backup-actions">
+            <button type="button" class="btn btn-soft" id="reload-sample-btn">
+              🧪 重新載入範例資料
+            </button>
+            <button type="button" class="btn btn-danger-outline" id="clear-all-btn">
+              🧹 清空全部品項與紀錄
+            </button>
+          </div>
+
+          <p class="form-hint" id="backup-feedback"></p>
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

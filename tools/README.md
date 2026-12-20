@@ -4,6 +4,7 @@
 
 ## 已上架
 - **🪙 金錢卦・六爻卜卦**（`iching/`）：`https://chris0658pj.github.io/toolbox-and-games/tools/iching/`
+- **🧪 實驗室庫存管家**（`lab-inventory/`）：`https://chris0658pj.github.io/toolbox-and-games/tools/lab-inventory/`
 
 ## 目錄慣例
 ```text
