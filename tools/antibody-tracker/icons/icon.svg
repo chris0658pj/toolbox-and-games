@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="抗體用量管家">
+  <defs>
+    <linearGradient id="ab-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5b21b6"/>
+      <stop offset="52%" stop-color="#7c3aed"/>
+      <stop offset="100%" stop-color="#4c1d95"/>
+    </linearGradient>
+    <radialGradient id="ab-glow" cx="24%" cy="18%" r="62%">
+      <stop offset="0%" stop-color="#ddd6fe" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#5b21b6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ab-drop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#8b5cf6"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#ab-bg)"/>
+  <rect width="512" height="512" rx="112" fill="url(#ab-glow)"/>
+
+  <!-- Subtle inner border -->
+  <rect x="24" y="24" width="464" height="464" rx="92" fill="none" stroke="#ddd6fe" stroke-opacity="0.24" stroke-width="4"/>
+
+  <!-- Y-shaped IgG Antibody silhouette -->
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <!-- Heavy chains (left & right) -->
+    <path d="M234 404 V252 L140 132" fill="none" stroke="#f5f3ff" stroke-width="28"/>
+    <path d="M278 404 V252 L372 132" fill="none" stroke="#f5f3ff" stroke-width="28"/>
+
+    <!-- Disulfide hinge bridges -->
+    <line x1="234" y1="274" x2="278" y2="274" stroke="#c4b5fd" stroke-width="14"/>
+    <line x1="234" y1="306" x2="278" y2="306" stroke="#c4b5fd" stroke-width="14"/>
+
+    <!-- Light chains (Fab outer arms) -->
+    <path d="M104 176 L154 240" fill="none" stroke="#ddd6fe" stroke-width="22"/>
+    <path d="M408 176 L358 240" fill="none" stroke="#ddd6fe" stroke-width="22"/>
+
+    <!-- Antigen-binding tips -->
+    <circle cx="140" cy="132" r="14" fill="#67e8f9"/>
+    <circle cx="372" cy="132" r="14" fill="#67e8f9"/>
+    <circle cx="104" cy="176" r="11" fill="#a5f3fc"/>
+    <circle cx="408" cy="176" r="11" fill="#a5f3fc"/>
+  </g>
+
+  <!-- Pipette droplet & µL badge at bottom-right -->
+  <g transform="translate(310, 304)">
+    <rect width="132" height="132" rx="30" fill="#1e293b" stroke="#f5f3ff" stroke-width="8"/>
+    <path d="M66 24 C66 24 44 54 44 70 a22 22 0 0 0 44 0 C88 54 66 24 66 24 Z" fill="url(#ab-drop)"/>
+    <circle cx="58" cy="66" r="5" fill="#ecfeff" fill-opacity="0.82"/>
+    <text x="66" y="114" text-anchor="middle" fill="#f5f3ff" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif" font-size="24" font-weight="800" letter-spacing="0.5">µL</text>
+  </g>
+</svg>
