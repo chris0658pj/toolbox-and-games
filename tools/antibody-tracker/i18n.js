@@ -924,9 +924,9 @@ const MESSAGES = {
 };
 
 const AB_TYPE_MAP = {
-  en: { 一抗: 'Primary', 二抗: 'Secondary', 同型對照: 'Isotype Ctrl', 其他: 'Other' },
-  vi: { 一抗: 'Sơ cấp', 二抗: 'Thứ cấp', 同型對照: 'Đối chứng', 其他: 'Khác' },
-  id: { 一抗: 'Primer', 二抗: 'Sekunder', 同型對照: 'Isotype Ctrl', 其他: 'Lainnya' },
+  en: { 一抗: 'Primary', 二抗: 'Secondary', 其他: 'Other' },
+  vi: { 一抗: 'Sơ cấp', 二抗: 'Thứ cấp', 其他: 'Khác' },
+  id: { 一抗: 'Primer', 二抗: 'Sekunder', 其他: 'Lainnya' },
 };
 
 const HOST_MAP = {

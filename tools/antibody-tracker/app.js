@@ -876,8 +876,7 @@ function buildItemCardHeader(item) {
   titleWrap.append(el('h3', 'item-name', item.name));
 
   const meta = el('div', 'item-meta');
-  const typeClass =
-    item.abType === '二抗' ? ' is-secondary' : item.abType === '同型對照' ? ' is-control' : '';
+  const typeClass = item.abType === '二抗' ? ' is-secondary' : '';
   meta.append(el('span', `badge badge-abtype${typeClass}`, tAbType(ui.lang, item.abType)));
   meta.append(el('span', 'badge badge-host', tHost(ui.lang, item.host)));
 

@@ -1,4 +1,4 @@
-export const AB_TYPES = ['一抗', '二抗', '同型對照', '其他'];
+export const AB_TYPES = ['一抗', '二抗', '其他'];
 
 export const HOST_SPECIES = [
   'Rabbit',
