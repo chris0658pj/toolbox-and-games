@@ -64,7 +64,7 @@ export function formatQty(value) {
 export function getDefaultQuickSteps(unit = 'µL') {
   if (unit === 'mL') return [0.1, 0.5, 1];
   if (unit === '管') return [1];
-  return [1, 2, 5];
+  return [1, 5, 10];
 }
 
 export function getDefaultMinStock(unit = 'µL') {
@@ -138,7 +138,7 @@ export function createSampleState() {
       quantity: 85,
       unit: 'µL',
       minStock: 20,
-      quickSteps: '1, 2, 5',
+      quickSteps: '1, 5, 10',
       note: '內參對照抗體（範例）',
       updatedAt: iso(160),
       version: 1,
@@ -160,7 +160,7 @@ export function createSampleState() {
       quantity: 45,
       unit: 'µL',
       minStock: 15,
-      quickSteps: '1, 2, 5',
+      quickSteps: '1, 5, 10',
       note: '常用內參抗體（範例）',
       updatedAt: iso(210),
       version: 1,
@@ -182,7 +182,7 @@ export function createSampleState() {
       quantity: 15,
       unit: 'µL',
       minStock: 20,
-      quickSteps: '1, 2, 5',
+      quickSteps: '1, 5, 10',
       note: '磷酸化抗體，避免反覆凍融（範例）',
       updatedAt: iso(55),
       version: 3,
@@ -204,7 +204,7 @@ export function createSampleState() {
       quantity: 60,
       unit: 'µL',
       minStock: 20,
-      quickSteps: '1, 2, 5',
+      quickSteps: '1, 5, 10',
       note: '避光保存，流式專用（範例）',
       updatedAt: iso(340),
       version: 1,
@@ -226,7 +226,7 @@ export function createSampleState() {
       quantity: 180,
       unit: 'µL',
       minStock: 30,
-      quickSteps: '1, 2, 5',
+      quickSteps: '1, 5, 10',
       note: '已加入 50% 甘油防凍（範例）',
       updatedAt: iso(110),
       version: 2,
@@ -248,7 +248,7 @@ export function createSampleState() {
       quantity: 0,
       unit: 'µL',
       minStock: 20,
-      quickSteps: '1, 2, 5',
+      quickSteps: '1, 5, 10',
       note: '請儘速補購（範例）',
       updatedAt: iso(30),
       version: 4,

@@ -86,7 +86,7 @@ function genId(prefix) {
 function defaultQuickSteps(unit) {
   if (unit === 'mL') return '0.1, 0.5, 1';
   if (unit === '管') return '1';
-  return '1, 2, 5';
+  return '1, 5, 10';
 }
 
 function authorize(key) {
