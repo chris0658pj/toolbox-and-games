@@ -14,6 +14,7 @@
 | --- | --- | --- |
 | **🪙 金錢卦・六爻卜卦** | 墨金東方禪意風、手機搖一搖＋點擊擲幣起卦、64 卦離線排盤（本卦／互卦／變卦／動爻）與一鍵跳轉 ChatGPT／Gemini／系統分享（iOS 捷徑）解卦 | `https://chris0658pj.github.io/toolbox-and-games/tools/iching/` |
 | **🧪 實驗室庫存管家** | 前台即時領用（含 Undo 防誤觸）、後台品項增修與補貨盤點、溫層／分類篩選、低庫存警示與待補貨清單、異動流水帳與 Excel CSV 匯出（純離線＋預留雲端同步介面） | `https://chris0658pj.github.io/toolbox-and-games/tools/lab-inventory/` |
+| **🗂️ 名單建檔與 Excel 匯出** | 純本機離線名單輸入（常用 6 欄：姓名、性別、護照號碼、身分證字號、生日、聯絡電話＋選填英文姓名、備註），含台灣身分證／居留證檢核與男女比對提示、後四碼隱私遮罩與一鍵匯出標準 `.xlsx` | `https://chris0658pj.github.io/toolbox-and-games/tools/member-roster/` |
 
 > 根目錄 `https://chris0658pj.github.io/toolbox-and-games/` 僅作為輕量書籤目錄頁，方便快速點進各個獨立 App；點進去後再用 Safari「分享 → 加入主畫面」單獨安裝。
 
@@ -41,13 +42,24 @@ toolbox-and-games/
 └── tools/
     ├── README.md
     ├── iching/                          # 獨立 PWA：金錢卦・六爻卜卦
-    └── lab-inventory/                   # 獨立 PWA：實驗室庫存管家
+    ├── lab-inventory/                   # 獨立 PWA：實驗室庫存管家
+    │   ├── index.html
+    │   ├── manifest.webmanifest
+    │   ├── sw.js                        # 獨立快取前綴 lab-inventory-standalone-*
+    │   ├── styles.css
+    │   ├── app.js
+    │   ├── data.js
+    │   ├── storage.js
+    │   ├── pwa.js
+    │   └── icons/
+    └── member-roster/                   # 獨立 PWA：名單建檔與 Excel 匯出
         ├── index.html
         ├── manifest.webmanifest
-        ├── sw.js                        # 獨立快取前綴 lab-inventory-standalone-*
+        ├── sw.js                        # 獨立快取前綴 member-roster-standalone-*
         ├── styles.css
         ├── app.js
-        ├── data.js
+        ├── validators.js
+        ├── xlsx.js
         ├── storage.js
         ├── pwa.js
         └── icons/

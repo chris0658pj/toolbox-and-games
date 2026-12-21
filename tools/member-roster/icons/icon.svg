@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="名單建檔與 Excel 匯出">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1d4ed8"/>
+      <stop offset="55%" stop-color="#1e40af"/>
+      <stop offset="100%" stop-color="#1e3a8a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="22%" cy="18%" r="58%">
+      <stop offset="0%" stop-color="#93c5fd" stop-opacity="0.3"/>
+      <stop offset="100%" stop-color="#1e3a8a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="badge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="112" fill="url(#glow)"/>
+  <rect x="24" y="24" width="464" height="464" rx="92" fill="none" stroke="#bfdbfe" stroke-opacity="0.22" stroke-width="4"/>
+
+  <!-- ID / Roster card silhouette -->
+  <g transform="translate(88, 128)">
+    <rect width="308" height="232" rx="28" fill="#f8fafc" fill-opacity="0.96"/>
+    <!-- Card top accent bar -->
+    <path d="M28 0h252a28 28 0 0 1 28 28v22H0V28A28 28 0 0 1 28 0z" fill="#dbeafe"/>
+    <circle cx="34" cy="25" r="7" fill="#1d4ed8"/>
+    <rect x="52" y="19" width="84" height="12" rx="6" fill="#3b82f6" fill-opacity="0.55"/>
+
+    <!-- Person silhouette -->
+    <circle cx="76" cy="116" r="24" fill="#1d4ed8"/>
+    <path d="M36 178c0-22 18-36 40-36s40 14 40 36v6a8 8 0 0 1-8 8H44a8 8 0 0 1-8-8z" fill="#1d4ed8" fill-opacity="0.88"/>
+
+    <!-- Profile lines -->
+    <rect x="138" y="90" width="128" height="18" rx="9" fill="#0f172a" fill-opacity="0.84"/>
+    <rect x="138" y="124" width="102" height="14" rx="7" fill="#64748b" fill-opacity="0.62"/>
+    <rect x="138" y="154" width="120" height="14" rx="7" fill="#64748b" fill-opacity="0.45"/>
+    <rect x="138" y="182" width="76" height="12" rx="6" fill="#94a3b8" fill-opacity="0.5"/>
+  </g>
+
+  <!-- Emerald Excel grid badge -->
+  <g transform="translate(306, 294)">
+    <rect width="136" height="136" rx="30" fill="url(#badge)" stroke="#f8fafc" stroke-width="10"/>
+    <!-- Table grid -->
+    <rect x="30" y="34" width="76" height="68" rx="8" fill="none" stroke="#ecfdf5" stroke-width="8"/>
+    <line x1="30" y1="58" x2="106" y2="58" stroke="#ecfdf5" stroke-width="7"/>
+    <line x1="30" y1="80" x2="106" y2="80" stroke="#ecfdf5" stroke-width="6"/>
+    <line x1="62" y1="34" x2="62" y2="102" stroke="#ecfdf5" stroke-width="6"/>
+    <!-- Highlight header cell -->
+    <rect x="34" y="38" width="24" height="16" fill="#ecfdf5" fill-opacity="0.9"/>
+  </g>
+</svg>

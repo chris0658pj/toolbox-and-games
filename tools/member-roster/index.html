@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#1d4ed8" />
+    <meta
+      name="description"
+      content="純本機離線名單輸入工具：支援姓名、性別、護照號碼、身分證字號、出生年月日與聯絡電話（另有選填英文姓名與備註），一鍵匯出標準 Excel (.xlsx)"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="名單建檔" />
+    <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="stylesheet" href="./styles.css" />
+    <title>名單建檔與 Excel 匯出</title>
+  </head>
+  <body>
+    <div class="top-strip" aria-hidden="true"></div>
+
+    <div class="app-shell">
+      <header class="app-header">
+        <div class="brand">
+          <img
+            class="brand-icon"
+            src="./icons/icon.svg"
+            alt=""
+            width="38"
+            height="38"
+          />
+          <div class="brand-text">
+            <h1>名單建檔</h1>
+            <p class="brand-sub">資料僅存本機瀏覽器・不經任何伺服器</p>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <span class="status-pill" id="status-pill" data-state="checking">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="status-text">🔒 純本機儲存</span>
+          </span>
+          <button
+            class="icon-btn"
+            id="backup-btn"
+            type="button"
+            aria-label="備份與更多匯出選項"
+          >
+            💾 <span class="hide-xs">備份</span>
+          </button>
+        </div>
+      </header>
+
+      <nav class="view-tabs" role="tablist" aria-label="功能切換">
+        <button
+          id="tab-entry-btn"
+          class="view-tab is-active"
+          type="button"
+          role="tab"
+          data-tab="entry"
+          aria-selected="true"
+          aria-controls="panel-entry"
+        >
+          ✏️ 新增資料
+        </button>
+        <button
+          id="tab-roster-btn"
+          class="view-tab"
+          type="button"
+          role="tab"
+          data-tab="roster"
+          aria-selected="false"
+          aria-controls="panel-roster"
+        >
+          <span>📋 總名單</span>
+          <span class="tab-count-badge" id="tab-count-badge">0 筆</span>
+        </button>
+      </nav>
+
+      <main class="workspace">
+        <!-- Tab 1: Input Form -->
+        <section
+          id="panel-entry"
+          class="panel form-panel"
+          role="tabpanel"
+          aria-labelledby="tab-entry-btn"
+        >
+          <div class="panel-head">
+            <h2 id="form-heading">新增資料</h2>
+            <span class="mode-badge" id="edit-mode-badge" hidden>編輯中</span>
+          </div>
+
+          <form id="member-form" novalidate>
+            <!-- Core 4 Fields -->
+            <div class="field-group">
+              <label class="field" for="field-name">
+                <span class="field-label">姓名 <strong class="req">*</strong></span>
+                <input
+                  id="field-name"
+                  name="name"
+                  type="text"
+                  maxlength="60"
+                  autocomplete="off"
+                  placeholder="例如：王小明"
+                  required
+                />
+              </label>
+
+              <div class="field">
+                <span class="field-label" id="gender-label">性別</span>
+                <div
+                  class="segmented"
+                  id="gender-group"
+                  role="group"
+                  aria-labelledby="gender-label"
+                >
+                  <button type="button" class="seg-btn" data-gender="男" aria-pressed="false">男</button>
+                  <button type="button" class="seg-btn" data-gender="女" aria-pressed="false">女</button>
+                  <button type="button" class="seg-btn" data-gender="其他" aria-pressed="false">其他</button>
+                </div>
+              </div>
+
+              <label class="field" for="field-phone">
+                <span class="field-label">聯絡電話</span>
+                <input
+                  id="field-phone"
+                  name="phone"
+                  type="tel"
+                  inputmode="tel"
+                  maxlength="24"
+                  autocomplete="off"
+                  placeholder="0912345678"
+                />
+              </label>
+
+              <label class="field" for="field-national-id">
+                <span class="field-label">身分證字號</span>
+                <input
+                  id="field-national-id"
+                  name="nationalId"
+                  type="text"
+                  class="mono"
+                  maxlength="20"
+                  autocomplete="off"
+                  autocapitalize="characters"
+                  spellcheck="false"
+                  placeholder="例如：A123456789"
+                />
+                <span class="field-hint" id="national-id-hint" hidden></span>
+              </label>
+
+              <div class="field-grid-2">
+                <label class="field" for="field-birth-date">
+                  <span class="field-label">出生年月日</span>
+                  <input
+                    id="field-birth-date"
+                    name="birthDate"
+                    type="date"
+                    max="2100-12-31"
+                  />
+                </label>
+
+                <label class="field" for="field-passport">
+                  <span class="field-label">護照號碼</span>
+                  <input
+                    id="field-passport"
+                    name="passportNo"
+                    type="text"
+                    class="mono"
+                    maxlength="24"
+                    autocomplete="off"
+                    autocapitalize="characters"
+                    spellcheck="false"
+                    placeholder="例如：312345678"
+                  />
+                  <span class="field-hint" id="passport-hint" hidden></span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Soft Duplicate Warning -->
+            <div class="dup-alert" id="duplicate-alert" role="status" hidden></div>
+
+            <!-- Optional Extended Fields Toggle -->
+            <button
+              type="button"
+              class="extend-toggle"
+              id="extend-toggle-btn"
+              aria-expanded="false"
+              aria-controls="extended-fields"
+            >
+              <span id="extend-toggle-icon" aria-hidden="true">＋</span>
+              <span id="extend-toggle-label">展開進階欄位（英文姓名・備註）</span>
+            </button>
+
+            <div class="extended-fields" id="extended-fields" hidden>
+              <label class="field" for="field-english-name">
+                <span class="field-label">英文姓名（護照拼音）</span>
+                <input
+                  id="field-english-name"
+                  name="englishName"
+                  type="text"
+                  class="mono"
+                  maxlength="80"
+                  autocomplete="off"
+                  autocapitalize="characters"
+                  spellcheck="false"
+                  placeholder="例如：WANG, XIAO-MING"
+                />
+              </label>
+
+              <label class="field" for="field-note">
+                <span class="field-label">備註</span>
+                <input
+                  id="field-note"
+                  name="note"
+                  type="text"
+                  maxlength="120"
+                  autocomplete="off"
+                  placeholder="例如：素食、同房備註、護照效期"
+                />
+              </label>
+            </div>
+
+            <p class="form-error" id="form-error" role="alert" hidden></p>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary btn-block" id="submit-btn">
+                加入名單
+              </button>
+              <button type="button" class="btn btn-soft" id="cancel-edit-btn" hidden>
+                取消編輯
+              </button>
+            </div>
+            <p class="form-kbd-hint">提示：在輸入框按 <kbd>Enter</kbd> 即可快速新增並繼續輸入下一筆</p>
+          </form>
+        </section>
+
+        <!-- Tab 2: Roster List & Export -->
+        <section
+          id="panel-roster"
+          class="panel list-panel"
+          role="tabpanel"
+          aria-labelledby="tab-roster-btn"
+          hidden
+        >
+          <div class="list-toolbar">
+            <div class="title-block">
+              <label class="sr-only" for="roster-title-input">名單名稱（匯出檔名與工作表名稱）</label>
+              <input
+                id="roster-title-input"
+                class="roster-title-input"
+                type="text"
+                maxlength="40"
+                value="人員名單"
+                placeholder="輸入名單名稱"
+                title="此名稱會作為 Excel 檔名與工作表名稱"
+              />
+              <span class="count-badge" id="record-count-badge">0 筆</span>
+            </div>
+
+            <div class="toolbar-actions">
+              <button
+                type="button"
+                class="btn btn-ghost"
+                id="mask-toggle-btn"
+                aria-pressed="false"
+                title="切換遮罩護照號碼與身分證字號"
+              >
+                👁 遮罩證號
+              </button>
+              <button
+                type="button"
+                class="btn btn-export"
+                id="export-xlsx-btn"
+              >
+                ⬇️ 匯出 Excel (.xlsx)
+              </button>
+            </div>
+          </div>
+
+          <div class="search-row" id="search-row" hidden>
+            <input
+              id="search-input"
+              class="search-input"
+              type="search"
+              placeholder="搜尋姓名、護照號碼、身分證字號、電話或備註…"
+              aria-label="搜尋名單"
+            />
+            <span class="search-meta" id="search-meta" hidden></span>
+          </div>
+
+          <!-- Empty State -->
+          <div class="empty-state" id="empty-state">
+            <div class="empty-icon" aria-hidden="true">🗂️</div>
+            <strong id="empty-title">目前還沒有名單資料</strong>
+            <p id="empty-desc">請切到「新增資料」分頁填寫並加入名單，完成後即可隨時一鍵匯出標準 Excel（.xlsx）。</p>
+            <button type="button" class="btn btn-primary empty-cta" id="go-entry-btn">
+              ✏️ 前往新增資料
+            </button>
+          </div>
+
+          <!-- Desktop Table -->
+          <div class="table-wrap" id="table-wrap" hidden>
+            <table class="roster-table">
+              <thead id="roster-thead"></thead>
+              <tbody id="roster-tbody"></tbody>
+            </table>
+          </div>
+
+          <!-- Mobile Card List -->
+          <div class="card-list" id="card-list" hidden></div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Undo Toast -->
+    <div class="toast toast-undo" id="undo-toast" role="status" aria-live="polite" hidden>
+      <span id="undo-toast-text">已刪除一筆資料</span>
+      <button class="toast-btn" id="undo-btn" type="button">↩️ 復原</button>
+    </div>
+
+    <!-- Generic Feedback Toast -->
+    <div class="toast toast-info" id="info-toast" role="status" aria-live="polite" hidden>
+      <span id="info-toast-text"></span>
+    </div>
+
+    <!-- PWA Update Toast -->
+    <div class="toast toast-update" id="update-toast" role="status" hidden>
+      <span>已有新版本可用</span>
+      <button class="toast-btn" id="update-reload-btn" type="button">立即更新</button>
+    </div>
+
+    <!-- Backup & More Options Dialog -->
+    <dialog id="backup-dialog" class="modal">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2>備份與更多匯出</h2>
+          <button type="button" class="modal-close" data-close-dialog="backup-dialog" aria-label="關閉">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="privacy-card">
+            <strong>🔒 100% 純本機儲存</strong>
+            <p>所有護照號碼、身分證字號與個人資料皆只存放在此裝置的瀏覽器本機空間，絕不上傳任何伺服器或雲端。若更換裝置或清除瀏覽器紀錄，請先下載 JSON 備份。</p>
+          </div>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="export-include-all-ext" />
+            <span>匯出 Excel / CSV 時永遠包含全部 2 個進階欄位（英文姓名、備註）</span>
+          </label>
+
+          <div class="modal-actions-grid">
+            <button type="button" class="btn btn-export" id="dialog-export-xlsx-btn">
+              ⬇️ 匯出 Excel (.xlsx)
+            </button>
+            <button type="button" class="btn btn-soft" id="export-csv-btn">
+              📄 匯出 CSV（UTF-8）
+            </button>
+            <button type="button" class="btn btn-soft" id="export-json-btn">
+              💾 下載 JSON 備份
+            </button>
+            <label class="btn btn-soft file-btn" for="import-json-input">
+              ⬆️ 匯入還原 JSON
+            </label>
+            <input id="import-json-input" type="file" accept="application/json,.json" hidden />
+          </div>
+
+          <div class="divider"></div>
+
+          <button type="button" class="btn btn-danger-outline btn-block" id="clear-all-btn">
+            🧹 清空全部名單資料
+          </button>
+
+          <p class="modal-feedback" id="backup-feedback" role="status"></p>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Confirm Clear Dialog -->
+    <dialog id="confirm-dialog" class="modal">
+      <div class="modal-card modal-card-sm">
+        <div class="modal-head">
+          <h2 id="confirm-title">確認清空</h2>
+          <button type="button" class="modal-close" data-close-dialog="confirm-dialog" aria-label="關閉">✕</button>
+        </div>
+        <div class="modal-body">
+          <p class="confirm-text" id="confirm-message"></p>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-soft" data-close-dialog="confirm-dialog">取消</button>
+          <button type="button" class="btn btn-danger" id="confirm-ok-btn">確認清空</button>
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
