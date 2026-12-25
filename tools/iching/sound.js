@@ -71,11 +71,15 @@ export function createSoundEngine(initialEnabled = true) {
       enabled = Boolean(next);
     },
     playCoinToss() {
-      // Crisp clink of three antique bronze coins
+      // Crisp clink of three antique bronze coins + subtle landing clatter
       playMetallicPing(1480, 0.0, 0.14, 0.04);
       playMetallicPing(1920, 0.055, 0.12, 0.036);
       playMetallicPing(1660, 0.115, 0.18, 0.042);
       playMetallicPing(2180, 0.21, 0.22, 0.028);
+      // Landing settle clinks synced with bounce impact (~0.70s)
+      playMetallicPing(1540, 0.68, 0.11, 0.032);
+      playMetallicPing(1840, 0.74, 0.12, 0.026);
+      playMetallicPing(2060, 0.80, 0.14, 0.022);
     },
     playComplete() {
       // Warm Eastern pentatonic chord (宮商角徵羽)

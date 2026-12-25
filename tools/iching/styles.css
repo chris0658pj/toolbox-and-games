@@ -461,7 +461,7 @@ textarea {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  padding: 14px 10px;
+  padding: 20px 10px 14px;
   border-radius: 14px;
   background: radial-gradient(
       circle at 50% 48%,
@@ -481,59 +481,181 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  min-height: 64px;
+  gap: 16px;
+  min-height: 84px;
+  padding: 10px 0 12px;
   width: 100%;
 }
 
 .ic-coin-wrap {
-  width: 58px;
-  height: 58px;
+  position: relative;
+  width: 60px;
+  height: 60px;
   flex-shrink: 0;
+  perspective: 700px;
+  -webkit-perspective: 700px;
 }
 
 @media (min-width: 540px) {
   .ic-coins-row {
-    gap: 16px;
-    min-height: 82px;
+    gap: 18px;
+    min-height: 100px;
   }
   .ic-coin-wrap {
-    width: 74px;
-    height: 74px;
+    width: 76px;
+    height: 76px;
   }
+}
+
+.ic-coin-shadow {
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: -9px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.72), transparent);
+  transform: scale(1);
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.ic-coin-jump {
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+}
+
+.ic-coin-3d {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  transform: rotateX(var(--rest-rx, 0deg));
+}
+
+.ic-coin-rim {
+  position: absolute;
+  inset: 1px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #c79a3e, #6b4e16);
+  transform: translateZ(0px);
+}
+
+.ic-coin-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.ic-coin-face.is-front {
+  transform: translateZ(1.5px);
+}
+
+.ic-coin-face.is-back {
+  transform: rotateX(180deg) translateZ(1.5px);
 }
 
 .ic-coin-svg {
   width: 100%;
   height: 100%;
   display: block;
-  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.65));
 }
 
-.ic-coins-row.is-tossing .ic-coin-svg {
-  animation: coin-toss 0.68s cubic-bezier(0.25, 0.9, 0.35, 1.08);
+.ic-coin-wrap:nth-child(1) {
+  --peak-y: -46px;
+  --drift-x: -4px;
+  --wobble-z: -10deg;
+  --stagger: 0ms;
 }
 
-.ic-coins-row.is-tossing .ic-coin-wrap:nth-child(2) .ic-coin-svg {
-  animation-delay: 0.06s;
+.ic-coin-wrap:nth-child(2) {
+  --peak-y: -56px;
+  --drift-x: 0px;
+  --wobble-z: 7deg;
+  --stagger: 65ms;
 }
 
-.ic-coins-row.is-tossing .ic-coin-wrap:nth-child(3) .ic-coin-svg {
-  animation-delay: 0.12s;
+.ic-coin-wrap:nth-child(3) {
+  --peak-y: -48px;
+  --drift-x: 4px;
+  --wobble-z: 11deg;
+  --stagger: 130ms;
 }
 
-@keyframes coin-toss {
+.ic-coins-row.is-tossing .ic-coin-jump {
+  animation: coin-jump 0.92s cubic-bezier(0.22, 0.72, 0.28, 1) forwards;
+  animation-delay: var(--stagger, 0ms);
+}
+
+.ic-coins-row.is-tossing .ic-coin-3d {
+  animation: coin-flip-3d 0.92s cubic-bezier(0.18, 0.65, 0.24, 1) forwards;
+  animation-delay: var(--stagger, 0ms);
+}
+
+.ic-coins-row.is-tossing .ic-coin-shadow {
+  animation: coin-shadow-pulse 0.92s cubic-bezier(0.22, 0.72, 0.28, 1) forwards;
+  animation-delay: var(--stagger, 0ms);
+}
+
+@keyframes coin-jump {
   0% {
-    transform: translateY(0) rotateY(0deg) scale(1);
+    transform: translateY(0) translateX(0) scale(1);
   }
-  35% {
-    transform: translateY(-20px) rotateY(360deg) scale(1.06);
+  36% {
+    transform: translateY(var(--peak-y, -48px)) translateX(var(--drift-x, 0px)) scale(1.12);
   }
-  70% {
-    transform: translateY(-5px) rotateY(640deg) scale(1.02);
+  72% {
+    transform: translateY(0) translateX(0) scale(0.97);
+  }
+  83% {
+    transform: translateY(-11px) scale(1.03);
+  }
+  92% {
+    transform: translateY(0) scale(0.99);
+  }
+  96% {
+    transform: translateY(-3px) scale(1.01);
   }
   100% {
-    transform: translateY(0) rotateY(720deg) scale(1);
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes coin-flip-3d {
+  0% {
+    transform: rotateX(var(--from-rx, 0deg)) rotateZ(0deg);
+  }
+  45% {
+    transform: rotateX(calc((var(--from-rx, 0deg) + var(--to-rx, 1080deg)) * 0.55)) rotateZ(var(--wobble-z, 8deg));
+  }
+  74% {
+    transform: rotateX(var(--to-rx, 1080deg)) rotateZ(calc(var(--wobble-z, 8deg) * -0.3));
+  }
+  100% {
+    transform: rotateX(var(--to-rx, 1080deg)) rotateZ(0deg);
+  }
+}
+
+@keyframes coin-shadow-pulse {
+  0%,
+  72%,
+  92%,
+  100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  36% {
+    transform: scale(0.5);
+    opacity: 0.25;
+  }
+  83% {
+    transform: scale(0.8);
+    opacity: 0.55;
   }
 }
 

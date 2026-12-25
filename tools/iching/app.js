@@ -124,6 +124,35 @@ function renderCoinSVG(face) {
   </svg>`;
 }
 
+const COIN_BASE_TURNS = [3, 4, 3];
+
+function renderCoin3D(index, prevFace, targetFace) {
+  const wrap = el('div', 'ic-coin-wrap');
+  const shadow = el('div', 'ic-coin-shadow');
+  const jump = el('div', 'ic-coin-jump');
+  const coin3d = el('div', 'ic-coin-3d');
+
+  const fromDeg = prevFace === 3 ? 0 : 180;
+  const restDeg = targetFace === 3 ? 0 : 180;
+  const turns = COIN_BASE_TURNS[index % COIN_BASE_TURNS.length];
+  const toDeg = turns * 360 + restDeg;
+
+  coin3d.style.setProperty('--from-rx', `${fromDeg}deg`);
+  coin3d.style.setProperty('--to-rx', `${toDeg}deg`);
+  coin3d.style.setProperty('--rest-rx', `${restDeg}deg`);
+
+  const rim = el('div', 'ic-coin-rim');
+  const front = el('div', 'ic-coin-face is-front');
+  front.innerHTML = renderCoinSVG(3);
+  const back = el('div', 'ic-coin-face is-back');
+  back.innerHTML = renderCoinSVG(2);
+
+  coin3d.append(rim, front, back);
+  jump.append(coin3d);
+  wrap.append(shadow, jump);
+  return wrap;
+}
+
 function renderHexStack(linesData, { compact = false } = {}) {
   const stack = el('div', compact ? 'ic-mini-stack' : 'ic-hex-stack');
   for (let i = 0; i < 6; i += 1) {
@@ -235,7 +264,9 @@ const state = {
   shakeEnabled: false,
   shakeStatus: '',
   isTossing: false,
+  prevCoins: [3, 2, 3],
   lastCoins: [3, 2, 3],
+  tossCount: 0,
   lastTossSummary: '輕按「擲銅錢」或搖動手機',
   lineValues: [],
   castId: null,
@@ -340,6 +371,7 @@ function resetCast() {
   state.castId = null;
   state.castTime = null;
   state.savedCastId = null;
+  state.prevCoins = [3, 2, 3];
   state.lastCoins = [3, 2, 3];
   state.lastTossSummary = '輕按「擲銅錢」或搖動手機';
   state.feedback = '';
@@ -366,7 +398,9 @@ function tossOnce() {
   }
 
   const { coins, sum } = tossThreeCoins();
+  state.prevCoins = [...state.lastCoins];
   state.lastCoins = coins;
+  state.tossCount += 1;
   render();
 
   tossTimer = window.setTimeout(() => {
@@ -387,7 +421,7 @@ function tossOnce() {
       state.castTime = new Date().toISOString();
     }
     render();
-  }, 660);
+  }, 1060);
 }
 
 function castAllAtOnce() {
@@ -397,21 +431,27 @@ function castAllAtOnce() {
   }
   state.isTossing = true;
   sound.playCoinToss();
+  const batch = [];
+  for (let i = state.lineValues.length; i < 6; i += 1) {
+    batch.push(tossThreeCoins());
+  }
+  const finalDraw = batch[batch.length - 1];
+  state.prevCoins = [...state.lastCoins];
+  if (finalDraw) state.lastCoins = finalDraw.coins;
+  state.tossCount += 1;
   render();
 
   tossTimer = window.setTimeout(() => {
     tossTimer = null;
     state.isTossing = false;
-    while (state.lineValues.length < 6) {
-      const { coins, sum } = tossThreeCoins();
-      state.lastCoins = coins;
-      state.lineValues.push(sum);
+    for (const item of batch) {
+      state.lineValues.push(item.sum);
     }
     state.castTime = new Date().toISOString();
     state.resultSubTab = 'overview';
     sound.playComplete();
     render();
-  }, 620);
+  }, 1060);
 }
 
 function handleDeviceMotion(event) {
@@ -640,11 +680,10 @@ function renderCastingScreen() {
   const stage = el('div', 'ic-cast-stage');
   const arena = el('div', 'ic-coin-arena');
   const coinsRow = el('div', `ic-coins-row${state.isTossing ? ' is-tossing' : ''}`);
-  for (const face of state.lastCoins) {
-    const wrap = el('div', 'ic-coin-wrap');
-    wrap.innerHTML = renderCoinSVG(face);
-    coinsRow.append(wrap);
-  }
+  coinsRow.dataset.toss = String(state.tossCount);
+  state.lastCoins.forEach((face, idx) => {
+    coinsRow.append(renderCoin3D(idx, state.prevCoins[idx], face));
+  });
   arena.append(coinsRow, el('div', 'ic-last-toss', state.lastTossSummary));
 
   const hexBox = el('div', 'ic-hex-box');
