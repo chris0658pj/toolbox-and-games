@@ -257,7 +257,7 @@ function selectElementText(node) {
 
 const savedPrefs = storage.getItem('prefs', {}) || {};
 const state = {
-  activeTab: 'cast', // cast | library | history
+  activeTab: 'cast', // cast | history
   resultSubTab: 'overview', // overview | aspects | lines
   question: '',
   soundEnabled: savedPrefs.soundEnabled !== false,
@@ -274,6 +274,7 @@ const state = {
   savedCastId: null,
   feedback: '',
   feedbackWarn: false,
+  libOpen: false,
   libSearch: '',
   libTrigram: '全部',
   libSelectedNum: null,
@@ -312,6 +313,14 @@ backupBtn.addEventListener('click', () => {
 dialogCloseBtn.addEventListener('click', () => backupDialog.close());
 backupDialog.addEventListener('click', (event) => {
   if (event.target === backupDialog) backupDialog.close();
+});
+
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && state.libOpen) {
+    state.libOpen = false;
+    state.libSelectedNum = null;
+    render();
+  }
 });
 
 exportBtn.addEventListener('click', () => {
@@ -455,7 +464,7 @@ function castAllAtOnce() {
 }
 
 function handleDeviceMotion(event) {
-  if (!state.shakeEnabled || state.activeTab !== 'cast') return;
+  if (!state.shakeEnabled || state.activeTab !== 'cast' || state.libOpen) return;
   if (state.isTossing || state.lineValues.length >= 6) return;
 
   const linear = event.acceleration;
@@ -878,31 +887,90 @@ function renderCastTab() {
   return renderCastingScreen();
 }
 
-function renderLibraryTab() {
-  const panel = el('div', 'ic-panel');
+function closeLibraryModal() {
+  state.libOpen = false;
+  state.libSelectedNum = null;
+  render();
+}
+
+function renderLibraryModal() {
+  const backdrop = el('div', 'ic-modal-backdrop');
+  backdrop.addEventListener('click', (event) => {
+    if (event.target === backdrop) closeLibraryModal();
+  });
+
+  const modal = el('div', 'ic-modal ic-lib-modal');
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  modal.setAttribute('aria-label', '六十四卦卦典');
+
+  const head = el('div', 'ic-modal-head');
+  const closeBtn = el('button', 'ic-btn is-sm', '✕');
+  closeBtn.type = 'button';
+  closeBtn.setAttribute('aria-label', '關閉');
+  closeBtn.addEventListener('click', closeLibraryModal);
+
+  const body = el('div', 'ic-lib-body');
+
+  if (state.libSelectedNum !== null) {
+    const h = HEXAGRAMS.find((item) => item.number === state.libSelectedNum);
+    if (h) {
+      const left = el('div', 'ic-modal-head-left');
+      const backBtn = el('button', 'ic-btn is-sm', '← 返回');
+      backBtn.type = 'button';
+      backBtn.addEventListener('click', () => {
+        state.libSelectedNum = null;
+        render();
+      });
+      left.append(backBtn, el('h2', 'ic-heading', `第 ${h.number} 卦・${h.fullName}`));
+      head.append(left, closeBtn);
+
+      const topInfo = el('div', 'ic-hero-item');
+      topInfo.append(
+        renderHexStack(hexagramToLines(h), { compact: true }),
+        el(
+          'span',
+          'ic-gua-sub',
+          `${TRIGRAMS[h.upper].nature}（${TRIGRAMS[h.upper].name}）上 · ${TRIGRAMS[h.lower].nature}（${TRIGRAMS[h.lower].name}）下`
+        ),
+        el('span', 'ic-seal', h.luck)
+      );
+
+      const bodyCard = el('div', 'ic-reading-card');
+      bodyCard.append(
+        renderRowItem('傳統卦辭', h.judgement),
+        renderRowItem('白話總論', h.summary),
+        renderRowItem('事業與決策', h.career),
+        renderRowItem('感情與人際', h.love),
+        renderRowItem('核心心法', h.advice)
+      );
+      body.append(topInfo, bodyCard);
+      modal.append(head, body);
+      backdrop.append(modal);
+      return backdrop;
+    }
+    state.libSelectedNum = null;
+  }
+
+  head.append(el('h2', 'ic-heading', '📜 六十四卦卦典'), closeBtn);
+
   const search = el('input', 'ic-input');
   search.type = 'search';
   search.placeholder = '搜尋卦名或關鍵詞（如：泰、謙、事業）';
   search.value = state.libSearch;
 
   const trigramRow = el('div', 'ic-chip-row is-scroll');
-  for (const name of ['全部', '乾', '坤', '震', '巽', '坎', '離', '艮', '兌']) {
-    const btn = el('button', `ic-chip${state.libTrigram === name ? ' is-active' : ''}`, name);
-    btn.type = 'button';
-    btn.addEventListener('click', () => {
-      state.libTrigram = name;
-      render();
-    });
-    trigramRow.append(btn);
-  }
-
   const grid = el('div', 'ic-enc-grid');
+
   function renderGridOnly() {
     grid.textContent = '';
     const q = state.libSearch.toLowerCase();
     const filtered = HEXAGRAMS.filter((h) => {
       if (state.libTrigram !== '全部') {
-        if (TRIGRAMS[h.upper].name !== state.libTrigram && TRIGRAMS[h.lower].name !== state.libTrigram) {
+        if (
+          TRIGRAMS[h.upper].name !== state.libTrigram &&
+          TRIGRAMS[h.lower].name !== state.libTrigram
+        ) {
           return false;
         }
       }
@@ -937,59 +1005,46 @@ function renderLibraryTab() {
       grid.append(btn);
     }
   }
+
+  const chipBtns = [];
+  for (const name of ['全部', '乾', '坤', '震', '巽', '坎', '離', '艮', '兌']) {
+    const btn = el('button', `ic-chip${state.libTrigram === name ? ' is-active' : ''}`, name);
+    btn.type = 'button';
+    btn.addEventListener('click', () => {
+      state.libTrigram = name;
+      for (const item of chipBtns) {
+        item.el.classList.toggle('is-active', item.name === name);
+      }
+      renderGridOnly();
+    });
+    chipBtns.push({ name, el: btn });
+    trigramRow.append(btn);
+  }
+
   search.addEventListener('input', () => {
     state.libSearch = search.value.trim();
     renderGridOnly();
   });
+
   renderGridOnly();
-  panel.append(search, trigramRow, grid);
+  body.append(search, trigramRow, grid);
+  modal.append(head, body);
+  backdrop.append(modal);
+  return backdrop;
+}
 
-  if (state.libSelectedNum !== null) {
-    const h = HEXAGRAMS.find((item) => item.number === state.libSelectedNum);
-    if (h) {
-      const backdrop = el('div', 'ic-modal-backdrop');
-      backdrop.addEventListener('click', (event) => {
-        if (event.target === backdrop) {
-          state.libSelectedNum = null;
-          render();
-        }
-      });
-
-      const modal = el('div', 'ic-modal');
-      const head = el('div', 'ic-history-head');
-      head.append(el('h2', 'ic-heading', `第 ${h.number} 卦・${h.fullName}`));
-      const closeBtn = el('button', 'ic-btn is-sm', '關閉');
-      closeBtn.type = 'button';
-      closeBtn.addEventListener('click', () => {
-        state.libSelectedNum = null;
-        render();
-      });
-      head.append(closeBtn);
-      modal.append(head);
-
-      const topInfo = el('div', 'ic-hero-item');
-      topInfo.append(
-        renderHexStack(hexagramToLines(h), { compact: true }),
-        el('span', 'ic-gua-sub', `${TRIGRAMS[h.upper].nature}（${TRIGRAMS[h.upper].name}）上 · ${TRIGRAMS[h.lower].nature}（${TRIGRAMS[h.lower].name}）下`),
-        el('span', 'ic-seal', h.luck)
-      );
-      modal.append(topInfo);
-
-      const bodyCard = el('div', 'ic-reading-card');
-      bodyCard.append(
-        renderRowItem('傳統卦辭', h.judgement),
-        renderRowItem('白話總論', h.summary),
-        renderRowItem('事業與決策', h.career),
-        renderRowItem('感情與人際', h.love),
-        renderRowItem('核心心法', h.advice)
-      );
-      modal.append(bodyCard);
-      backdrop.append(modal);
-      panel.append(backdrop);
-    }
-  }
-
-  return panel;
+function renderCornerRef() {
+  const bar = el('div', 'ic-corner-bar');
+  const btn = el('button', 'ic-corner-btn', '📜 六十四卦');
+  btn.type = 'button';
+  btn.title = '開啟六十四卦卦典（補充參考）';
+  btn.addEventListener('click', () => {
+    state.libOpen = true;
+    state.libSelectedNum = null;
+    render();
+  });
+  bar.append(btn);
+  return bar;
 }
 
 function renderHistoryTab() {
@@ -1067,7 +1122,6 @@ function renderTabs() {
   bar.setAttribute('role', 'tablist');
   for (const t of [
     { id: 'cast', label: '🪙 起卦' },
-    { id: 'library', label: '📜 六十四卦' },
     { id: 'history', label: '🗂️ 紀錄' },
   ]) {
     const btn = el('button', `ic-tab${state.activeTab === t.id ? ' is-active' : ''}`, t.label);
@@ -1086,12 +1140,14 @@ function renderTabs() {
 function render() {
   appRoot.textContent = '';
   appRoot.append(renderTabs());
-  if (state.activeTab === 'library') {
-    appRoot.append(renderLibraryTab());
-  } else if (state.activeTab === 'history') {
+  if (state.activeTab === 'history') {
     appRoot.append(renderHistoryTab());
   } else {
     appRoot.append(renderCastTab());
+  }
+  appRoot.append(renderCornerRef());
+  if (state.libOpen) {
+    appRoot.append(renderLibraryModal());
   }
 }
 
