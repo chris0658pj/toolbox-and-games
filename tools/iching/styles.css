@@ -458,33 +458,87 @@ textarea {
 }
 
 .ic-coin-arena {
+  position: relative;
+  overflow: hidden;
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  padding: 20px 10px 14px;
+  padding: 20px 12px 14px;
   border-radius: 14px;
-  background: radial-gradient(
-      circle at 50% 48%,
-      rgba(212, 169, 79, 0.13),
-      transparent 70%
+  background:
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 224, 170, 0.022) 0px,
+      rgba(255, 224, 170, 0.022) 2px,
+      transparent 2px,
+      transparent 7px
     ),
-    rgba(14, 13, 11, 0.88);
-  border: 1px solid var(--gold-dim);
+    repeating-linear-gradient(
+      -45deg,
+      rgba(0, 0, 0, 0.05) 0px,
+      rgba(0, 0, 0, 0.05) 2px,
+      transparent 2px,
+      transparent 7px
+    ),
+    radial-gradient(
+      circle at 50% 44%,
+      #8f221b 0%,
+      #5c1310 56%,
+      #340a08 100%
+    );
+  border: 1px solid rgba(212, 169, 79, 0.56);
+  box-shadow:
+    inset 0 0 0 4px rgba(242, 213, 139, 0.1),
+    inset 0 0 0 5px rgba(242, 213, 139, 0.22),
+    inset 0 10px 26px rgba(0, 0, 0, 0.35),
+    0 8px 20px rgba(0, 0, 0, 0.4);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
+}
+
+.ic-coin-arena::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: 152px;
+  height: 152px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1px dashed rgba(242, 213, 139, 0.16);
+  box-shadow: 0 0 0 10px rgba(242, 213, 139, 0.03);
+  pointer-events: none;
 }
 
 .ic-coins-row {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 16px;
-  min-height: 84px;
-  padding: 10px 0 12px;
+  min-height: 118px;
+  padding: 26px 0 18px;
   width: 100%;
+}
+
+.ic-clash-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 72px;
+  height: 72px;
+  margin: -36px 0 0 -36px;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  border: 2px solid rgba(242, 213, 139, 0.85);
+  box-shadow:
+    0 0 18px rgba(242, 213, 139, 0.55),
+    inset 0 0 12px rgba(242, 213, 139, 0.35);
 }
 
 .ic-coin-wrap {
@@ -494,27 +548,28 @@ textarea {
   flex-shrink: 0;
   perspective: 700px;
   -webkit-perspective: 700px;
+  z-index: 2;
 }
 
 @media (min-width: 540px) {
   .ic-coins-row {
-    gap: 18px;
-    min-height: 100px;
+    gap: 20px;
+    min-height: 136px;
   }
   .ic-coin-wrap {
-    width: 76px;
-    height: 76px;
+    width: 74px;
+    height: 74px;
   }
 }
 
 .ic-coin-shadow {
   position: absolute;
-  left: 14%;
-  right: 14%;
+  left: 12%;
+  right: 12%;
   bottom: -9px;
-  height: 10px;
+  height: 11px;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.72), transparent);
+  background: radial-gradient(closest-side, rgba(16, 2, 2, 0.72), transparent);
   transform: scale(1);
   opacity: 0.9;
   pointer-events: none;
@@ -550,6 +605,7 @@ textarea {
   border-radius: 50%;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.4));
 }
 
 .ic-coin-face.is-front {
@@ -566,100 +622,158 @@ textarea {
   display: block;
 }
 
-.ic-coin-wrap:nth-child(1) {
-  --peak-y: -46px;
-  --drift-x: -4px;
-  --wobble-z: -10deg;
+.ic-coin-wrap:nth-of-type(1) {
+  --peak1: -40px;
+  --peak2: -18px;
   --stagger: 0ms;
 }
 
-.ic-coin-wrap:nth-child(2) {
-  --peak-y: -56px;
-  --drift-x: 0px;
-  --wobble-z: 7deg;
-  --stagger: 65ms;
+.ic-coin-wrap:nth-of-type(2) {
+  --peak1: -48px;
+  --peak2: -22px;
+  --stagger: 30ms;
 }
 
-.ic-coin-wrap:nth-child(3) {
-  --peak-y: -48px;
-  --drift-x: 4px;
-  --wobble-z: 11deg;
-  --stagger: 130ms;
+.ic-coin-wrap:nth-of-type(3) {
+  --peak1: -42px;
+  --peak2: -19px;
+  --stagger: 55ms;
+}
+
+.ic-coins-row.is-tossing .ic-clash-ring {
+  animation: coin-clash-flash 1.58s ease-out forwards;
+}
+
+.ic-coins-row.is-tossing .ic-coin-wrap {
+  animation: coin-table-move 1.58s linear forwards;
+  animation-delay: var(--stagger, 0ms);
 }
 
 .ic-coins-row.is-tossing .ic-coin-jump {
-  animation: coin-jump 0.92s cubic-bezier(0.22, 0.72, 0.28, 1) forwards;
+  animation: coin-jump-bounce 1.58s ease-out forwards;
   animation-delay: var(--stagger, 0ms);
 }
 
 .ic-coins-row.is-tossing .ic-coin-3d {
-  animation: coin-flip-3d 0.92s cubic-bezier(0.18, 0.65, 0.24, 1) forwards;
+  animation: coin-tumble-3d 1.58s linear forwards;
   animation-delay: var(--stagger, 0ms);
 }
 
 .ic-coins-row.is-tossing .ic-coin-shadow {
-  animation: coin-shadow-pulse 0.92s cubic-bezier(0.22, 0.72, 0.28, 1) forwards;
+  animation: coin-shadow-pulse 1.58s ease-out forwards;
   animation-delay: var(--stagger, 0ms);
 }
 
-@keyframes coin-jump {
+@keyframes coin-clash-flash {
+  0%, 25% {
+    opacity: 0;
+    transform: scale(0.25);
+  }
+  30% {
+    opacity: 0.85;
+    transform: scale(0.75);
+  }
+  48%, 100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+@keyframes coin-table-move {
   0% {
-    transform: translateY(0) translateX(0) scale(1);
+    transform: translate(0px, 0px);
   }
-  36% {
-    transform: translateY(var(--peak-y, -48px)) translateX(var(--drift-x, 0px)) scale(1.12);
+  18% {
+    transform: translate(var(--in-x, 0px), var(--in-y, 0px));
   }
-  72% {
-    transform: translateY(0) translateX(0) scale(0.97);
+  29% {
+    transform: translate(var(--clash-x, 0px), var(--clash-y, 0px));
   }
-  83% {
-    transform: translateY(-11px) scale(1.03);
+  44% {
+    transform: translate(var(--mid-x, 0px), var(--mid-y, 0px));
   }
-  92% {
-    transform: translateY(0) scale(0.99);
+  64% {
+    transform: translate(var(--land-x, 0px), var(--land-y, 0px));
   }
-  96% {
-    transform: translateY(-3px) scale(1.01);
+  78% {
+    transform: translate(var(--land-x, 0px), var(--land-y, 0px));
   }
-  100% {
+  96%, 100% {
+    transform: translate(0px, 0px);
+  }
+}
+
+@keyframes coin-jump-bounce {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  18% {
+    transform: translateY(var(--peak1, -44px)) scale(1.15);
+  }
+  29% {
+    transform: translateY(0) scale(0.95);
+  }
+  44% {
+    transform: translateY(var(--peak2, -20px)) scale(1.07);
+  }
+  56% {
+    transform: translateY(0) scale(0.98);
+  }
+  63% {
+    transform: translateY(-6px) scale(1.02);
+  }
+  70%, 100% {
     transform: translateY(0) scale(1);
   }
 }
 
-@keyframes coin-flip-3d {
+@keyframes coin-tumble-3d {
   0% {
-    transform: rotateX(var(--from-rx, 0deg)) rotateZ(0deg);
+    transform: rotateX(var(--from-rx, 0deg)) rotateY(0deg) rotateZ(0deg);
   }
-  45% {
-    transform: rotateX(calc((var(--from-rx, 0deg) + var(--to-rx, 1080deg)) * 0.55)) rotateZ(var(--wobble-z, 8deg));
+  29% {
+    transform: rotateX(var(--mid1-rx, 720deg)) rotateY(var(--tilt-y, 38deg)) rotateZ(var(--spin-z1, 140deg));
   }
-  74% {
-    transform: rotateX(var(--to-rx, 1080deg)) rotateZ(calc(var(--wobble-z, 8deg) * -0.3));
+  54% {
+    transform: rotateX(var(--mid2-rx, 1260deg)) rotateY(var(--tilt-y-neg, -20deg)) rotateZ(var(--spin-z2, 260deg));
   }
-  100% {
-    transform: rotateX(var(--to-rx, 1080deg)) rotateZ(0deg);
+  70% {
+    transform: rotateX(var(--to-rx, 1440deg)) rotateY(0deg) rotateZ(var(--land-rz, 0deg));
+  }
+  78% {
+    transform: rotateX(var(--to-rx, 1440deg)) rotateY(0deg) rotateZ(var(--land-rz, 0deg));
+  }
+  96%, 100% {
+    transform: rotateX(var(--to-rx, 1440deg)) rotateY(0deg) rotateZ(0deg);
   }
 }
 
 @keyframes coin-shadow-pulse {
-  0%,
-  72%,
-  92%,
-  100% {
+  0%, 29%, 56%, 70%, 100% {
     transform: scale(1);
     opacity: 0.9;
   }
-  36% {
-    transform: scale(0.5);
-    opacity: 0.25;
+  18% {
+    transform: scale(0.46);
+    opacity: 0.24;
   }
-  83% {
-    transform: scale(0.8);
-    opacity: 0.55;
+  44% {
+    transform: scale(0.72);
+    opacity: 0.48;
+  }
+  63% {
+    transform: scale(0.88);
+    opacity: 0.68;
   }
 }
 
 .ic-last-toss {
+  position: relative;
+  z-index: 2;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(17, 16, 14, 0.56);
+  border: 1px solid rgba(242, 213, 139, 0.24);
   font-size: 0.82rem;
   color: var(--gold-bright);
   text-align: center;

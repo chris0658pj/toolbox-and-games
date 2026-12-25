@@ -124,22 +124,65 @@ function renderCoinSVG(face) {
   </svg>`;
 }
 
-const COIN_BASE_TURNS = [3, 4, 3];
+function randRange(min, max) {
+  return Math.round(min + Math.random() * (max - min));
+}
 
-function renderCoin3D(index, prevFace, targetFace) {
+function generateTossPhysics() {
+  const presets = [
+    { clashX: [42, 54], clashY: [-10, 4], landX: [-14, -4], landY: [-18, -6], turns: 4, dir: -1 },
+    { clashX: [-6, 6], clashY: [-4, 8], landX: [-8, 8], landY: [10, 20], turns: 5, dir: 1 },
+    { clashX: [-54, -42], clashY: [-8, 6], landX: [4, 14], landY: [-16, -4], turns: 4, dir: 1 },
+  ];
+  return presets.map((p) => {
+    const clashX = randRange(p.clashX[0], p.clashX[1]);
+    const clashY = randRange(p.clashY[0], p.clashY[1]);
+    const landX = randRange(p.landX[0], p.landX[1]);
+    const landY = randRange(p.landY[0], p.landY[1]);
+    const inX = Math.round(clashX * 0.58);
+    const inY = Math.round(clashY * 0.45);
+    const midX = Math.round((clashX + landX) * 0.45 + p.dir * 8);
+    const midY = Math.round((clashY + landY) * 0.6 + (landY > 0 ? 4 : -4));
+    const tiltY = p.dir * randRange(28, 44);
+    const spinZ1 = p.dir * randRange(115, 165);
+    const spinZ2 = p.dir * randRange(220, 290);
+    const landRZ = randRange(-26, 26);
+    return { inX, inY, clashX, clashY, midX, midY, landX, landY, turns: p.turns, tiltY, spinZ1, spinZ2, landRZ };
+  });
+}
+
+function renderCoin3D(index, prevFace, targetFace, phys) {
   const wrap = el('div', 'ic-coin-wrap');
   const shadow = el('div', 'ic-coin-shadow');
   const jump = el('div', 'ic-coin-jump');
   const coin3d = el('div', 'ic-coin-3d');
 
+  const p = phys || generateTossPhysics()[index % 3];
   const fromDeg = prevFace === 3 ? 0 : 180;
   const restDeg = targetFace === 3 ? 0 : 180;
-  const turns = COIN_BASE_TURNS[index % COIN_BASE_TURNS.length];
-  const toDeg = turns * 360 + restDeg;
+  const toDeg = p.turns * 360 + restDeg;
+  const mid1Deg = Math.round(fromDeg + (toDeg - fromDeg) * 0.5);
+  const mid2Deg = Math.round(fromDeg + (toDeg - fromDeg) * 0.86);
+
+  wrap.style.setProperty('--in-x', `${p.inX}px`);
+  wrap.style.setProperty('--in-y', `${p.inY}px`);
+  wrap.style.setProperty('--clash-x', `${p.clashX}px`);
+  wrap.style.setProperty('--clash-y', `${p.clashY}px`);
+  wrap.style.setProperty('--mid-x', `${p.midX}px`);
+  wrap.style.setProperty('--mid-y', `${p.midY}px`);
+  wrap.style.setProperty('--land-x', `${p.landX}px`);
+  wrap.style.setProperty('--land-y', `${p.landY}px`);
 
   coin3d.style.setProperty('--from-rx', `${fromDeg}deg`);
+  coin3d.style.setProperty('--mid1-rx', `${mid1Deg}deg`);
+  coin3d.style.setProperty('--mid2-rx', `${mid2Deg}deg`);
   coin3d.style.setProperty('--to-rx', `${toDeg}deg`);
   coin3d.style.setProperty('--rest-rx', `${restDeg}deg`);
+  coin3d.style.setProperty('--tilt-y', `${p.tiltY}deg`);
+  coin3d.style.setProperty('--tilt-y-neg', `${Math.round(-p.tiltY * 0.55)}deg`);
+  coin3d.style.setProperty('--spin-z1', `${p.spinZ1}deg`);
+  coin3d.style.setProperty('--spin-z2', `${p.spinZ2}deg`);
+  coin3d.style.setProperty('--land-rz', `${p.landRZ}deg`);
 
   const rim = el('div', 'ic-coin-rim');
   const front = el('div', 'ic-coin-face is-front');
@@ -266,6 +309,7 @@ const state = {
   isTossing: false,
   prevCoins: [3, 2, 3],
   lastCoins: [3, 2, 3],
+  tossPhysics: generateTossPhysics(),
   tossCount: 0,
   lastTossSummary: '輕按「擲銅錢」或搖動手機',
   lineValues: [],
@@ -409,6 +453,7 @@ function tossOnce() {
   const { coins, sum } = tossThreeCoins();
   state.prevCoins = [...state.lastCoins];
   state.lastCoins = coins;
+  state.tossPhysics = generateTossPhysics();
   state.tossCount += 1;
   render();
 
@@ -430,7 +475,7 @@ function tossOnce() {
       state.castTime = new Date().toISOString();
     }
     render();
-  }, 1060);
+  }, 1680);
 }
 
 function castAllAtOnce() {
@@ -447,6 +492,7 @@ function castAllAtOnce() {
   const finalDraw = batch[batch.length - 1];
   state.prevCoins = [...state.lastCoins];
   if (finalDraw) state.lastCoins = finalDraw.coins;
+  state.tossPhysics = generateTossPhysics();
   state.tossCount += 1;
   render();
 
@@ -460,7 +506,7 @@ function castAllAtOnce() {
     state.resultSubTab = 'overview';
     sound.playComplete();
     render();
-  }, 1060);
+  }, 1680);
 }
 
 function handleDeviceMotion(event) {
@@ -690,10 +736,14 @@ function renderCastingScreen() {
   const arena = el('div', 'ic-coin-arena');
   const coinsRow = el('div', `ic-coins-row${state.isTossing ? ' is-tossing' : ''}`);
   coinsRow.dataset.toss = String(state.tossCount);
+  coinsRow.append(el('span', 'ic-clash-ring'));
   state.lastCoins.forEach((face, idx) => {
-    coinsRow.append(renderCoin3D(idx, state.prevCoins[idx], face));
+    coinsRow.append(renderCoin3D(idx, state.prevCoins[idx], face, state.tossPhysics[idx]));
   });
-  arena.append(coinsRow, el('div', 'ic-last-toss', state.lastTossSummary));
+  arena.append(
+    coinsRow,
+    el('div', 'ic-last-toss', state.isTossing ? '銅錢落桌碰撞翻滾中…' : state.lastTossSummary)
+  );
 
   const hexBox = el('div', 'ic-hex-box');
   hexBox.append(el('h3', 'ic-hex-title', `已成 ${state.lineValues.length} / 6 爻`));
