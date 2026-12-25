@@ -65,26 +65,38 @@ export function createSoundEngine(initialEnabled = true) {
     }
   }
 
+  let lastClashAt = 0;
+  let lastBounceAt = 0;
+
   return {
     isEnabled: () => enabled,
     setEnabled(next) {
       enabled = Boolean(next);
     },
     playCoinToss() {
-      // Act 1: Light toss flick
+      // Crisp 2-note launch flick (also used when unmuting)
       playMetallicPing(1520, 0.0, 0.1, 0.032);
-      playMetallicPing(1860, 0.065, 0.11, 0.028);
-      // Act 2: Crisp 3-coin bronze collision cluster (~29% of 1.58s)
-      playMetallicPing(1640, 0.43, 0.16, 0.048);
-      playMetallicPing(2120, 0.455, 0.14, 0.042);
-      playMetallicPing(1880, 0.485, 0.17, 0.038);
-      playMetallicPing(2360, 0.52, 0.15, 0.028);
-      // Act 3: Rolling & settling clinks on crimson cloth (~56%-66%)
-      playMetallicPing(1480, 0.86, 0.11, 0.03);
-      playMetallicPing(1760, 0.95, 0.12, 0.025);
-      playMetallicPing(1980, 1.04, 0.14, 0.02);
-      // Soft settle chime as coins glide into a neat row
-      playChime(523.25, 1.26, 0.28, 0.022);
+      playMetallicPing(1860, 0.055, 0.11, 0.028);
+    },
+    playCoinClash(intensity = 1) {
+      const nowMs = performance.now();
+      if (nowMs - lastClashAt < 55) return;
+      lastClashAt = nowMs;
+      const scale = Math.min(1.2, Math.max(0.35, intensity));
+      const base = 1720 + Math.random() * 280;
+      playMetallicPing(base, 0, 0.15, 0.044 * scale);
+      playMetallicPing(base * (1.22 + Math.random() * 0.08), 0.018, 0.13, 0.036 * scale);
+    },
+    playCoinBounce(intensity = 1) {
+      const nowMs = performance.now();
+      if (nowMs - lastBounceAt < 45) return;
+      lastBounceAt = nowMs;
+      const scale = Math.min(1.0, Math.max(0.28, intensity));
+      const base = 1350 + Math.random() * 330;
+      playMetallicPing(base, 0, 0.095, 0.03 * scale);
+    },
+    playCoinArrange() {
+      playChime(523.25, 0, 0.28, 0.022);
     },
     playComplete() {
       // Warm Eastern pentatonic chord (宮商角徵羽)

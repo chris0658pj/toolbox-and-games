@@ -124,65 +124,59 @@ function renderCoinSVG(face) {
   </svg>`;
 }
 
-function randRange(min, max) {
-  return Math.round(min + Math.random() * (max - min));
+let animFrameId = null;
+let activePhysicsToken = 0;
+let activeStageRefs = null;
+
+function randFloat(min, max) {
+  return min + Math.random() * (max - min);
 }
 
-function generateTossPhysics() {
-  const presets = [
-    { clashX: [42, 54], clashY: [-10, 4], landX: [-14, -4], landY: [-18, -6], turns: 4, dir: -1 },
-    { clashX: [-6, 6], clashY: [-4, 8], landX: [-8, 8], landY: [10, 20], turns: 5, dir: 1 },
-    { clashX: [-54, -42], clashY: [-8, 6], landX: [4, 14], landY: [-16, -4], turns: 4, dir: 1 },
-  ];
-  return presets.map((p) => {
-    const clashX = randRange(p.clashX[0], p.clashX[1]);
-    const clashY = randRange(p.clashY[0], p.clashY[1]);
-    const landX = randRange(p.landX[0], p.landX[1]);
-    const landY = randRange(p.landY[0], p.landY[1]);
-    const inX = Math.round(clashX * 0.58);
-    const inY = Math.round(clashY * 0.45);
-    const midX = Math.round((clashX + landX) * 0.45 + p.dir * 8);
-    const midY = Math.round((clashY + landY) * 0.6 + (landY > 0 ? 4 : -4));
-    const tiltY = p.dir * randRange(28, 44);
-    const spinZ1 = p.dir * randRange(115, 165);
-    const spinZ2 = p.dir * randRange(220, 290);
-    const landRZ = randRange(-26, 26);
-    return { inX, inY, clashX, clashY, midX, midY, landX, landY, turns: p.turns, tiltY, spinZ1, spinZ2, landRZ };
-  });
+function getCoinMetrics(coinsRow) {
+  const wide = window.innerWidth >= 540;
+  const radius = wide ? 37 : 30;
+  const gap = wide ? 20 : 16;
+  const step = radius * 2 + gap;
+  const w = (coinsRow && coinsRow.clientWidth) || (wide ? 320 : 280);
+  const h = (coinsRow && coinsRow.clientHeight) || (wide ? 168 : 148);
+  const halfW = Math.max(step + 8, Math.floor(w / 2 - radius - 6));
+  const halfH = Math.max(34, Math.floor(h / 2 - radius - 6));
+  const slots = [-step, 0, step];
+  return { radius, step, halfW, halfH, slots };
 }
 
-function renderCoin3D(index, prevFace, targetFace, phys) {
+function stopCoinPhysics() {
+  activePhysicsToken += 1;
+  if (animFrameId !== null) {
+    window.cancelAnimationFrame(animFrameId);
+    animFrameId = null;
+  }
+}
+
+function spawnClashSpark(coinsRow, x, y) {
+  if (!coinsRow || !coinsRow.isConnected) return;
+  const spark = el('span', 'ic-clash-spark');
+  spark.style.setProperty('--sx', `${Math.round(x)}px`);
+  spark.style.setProperty('--sy', `${Math.round(y)}px`);
+  coinsRow.append(spark);
+  window.setTimeout(() => {
+    spark.remove();
+  }, 400);
+}
+
+function applyCoinTransform(refs, c) {
+  refs.wrap.style.transform = `translate3d(${c.x.toFixed(1)}px, ${c.y.toFixed(1)}px, 0)`;
+  refs.jump.style.transform = `translate3d(0, ${(-c.z).toFixed(1)}px, 0) scale(${(1 + c.z * 0.0032).toFixed(3)})`;
+  refs.coin3d.style.transform = `rotateX(${c.rx.toFixed(1)}deg) rotateY(${c.ry.toFixed(1)}deg) rotateZ(${c.rz.toFixed(1)}deg)`;
+  refs.shadow.style.transform = `scale(${Math.max(0.45, 1 - c.z * 0.0085).toFixed(3)})`;
+  refs.shadow.style.opacity = `${Math.max(0.22, 0.9 - c.z * 0.011).toFixed(2)}`;
+}
+
+function renderCoin3D(index, face, slotX) {
   const wrap = el('div', 'ic-coin-wrap');
   const shadow = el('div', 'ic-coin-shadow');
   const jump = el('div', 'ic-coin-jump');
   const coin3d = el('div', 'ic-coin-3d');
-
-  const p = phys || generateTossPhysics()[index % 3];
-  const fromDeg = prevFace === 3 ? 0 : 180;
-  const restDeg = targetFace === 3 ? 0 : 180;
-  const toDeg = p.turns * 360 + restDeg;
-  const mid1Deg = Math.round(fromDeg + (toDeg - fromDeg) * 0.5);
-  const mid2Deg = Math.round(fromDeg + (toDeg - fromDeg) * 0.86);
-
-  wrap.style.setProperty('--in-x', `${p.inX}px`);
-  wrap.style.setProperty('--in-y', `${p.inY}px`);
-  wrap.style.setProperty('--clash-x', `${p.clashX}px`);
-  wrap.style.setProperty('--clash-y', `${p.clashY}px`);
-  wrap.style.setProperty('--mid-x', `${p.midX}px`);
-  wrap.style.setProperty('--mid-y', `${p.midY}px`);
-  wrap.style.setProperty('--land-x', `${p.landX}px`);
-  wrap.style.setProperty('--land-y', `${p.landY}px`);
-
-  coin3d.style.setProperty('--from-rx', `${fromDeg}deg`);
-  coin3d.style.setProperty('--mid1-rx', `${mid1Deg}deg`);
-  coin3d.style.setProperty('--mid2-rx', `${mid2Deg}deg`);
-  coin3d.style.setProperty('--to-rx', `${toDeg}deg`);
-  coin3d.style.setProperty('--rest-rx', `${restDeg}deg`);
-  coin3d.style.setProperty('--tilt-y', `${p.tiltY}deg`);
-  coin3d.style.setProperty('--tilt-y-neg', `${Math.round(-p.tiltY * 0.55)}deg`);
-  coin3d.style.setProperty('--spin-z1', `${p.spinZ1}deg`);
-  coin3d.style.setProperty('--spin-z2', `${p.spinZ2}deg`);
-  coin3d.style.setProperty('--land-rz', `${p.landRZ}deg`);
 
   const rim = el('div', 'ic-coin-rim');
   const front = el('div', 'ic-coin-face is-front');
@@ -193,7 +187,262 @@ function renderCoin3D(index, prevFace, targetFace, phys) {
   coin3d.append(rim, front, back);
   jump.append(coin3d);
   wrap.append(shadow, jump);
-  return wrap;
+
+  const refs = { wrap, jump, coin3d, shadow };
+  applyCoinTransform(refs, {
+    x: slotX,
+    y: 0,
+    z: 0,
+    rx: face === 3 ? 0 : 180,
+    ry: 0,
+    rz: 0,
+  });
+  return refs;
+}
+
+function runCoinPhysics(prevFaces, targetFaces, impulse, onDone) {
+  stopCoinPhysics();
+  const token = activePhysicsToken;
+  const stage = activeStageRefs;
+
+  const reducedMotion =
+    window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!stage || !stage.coinsRow.isConnected || reducedMotion) {
+    tossTimer = window.setTimeout(() => {
+      tossTimer = null;
+      if (token !== activePhysicsToken) return;
+      onDone();
+    }, 280);
+    return;
+  }
+
+  const { coinsRow, coins: coinRefs } = stage;
+  const { radius, halfW, halfH, slots } = getCoinMetrics(coinsRow);
+  const minDist = radius * 2;
+  const impX = impulse ? Math.max(-240, Math.min(240, impulse.x)) : 0;
+  const impY = impulse ? Math.max(-240, Math.min(240, impulse.y)) : 0;
+  const impBoost = impulse ? Math.min(1.25, Math.hypot(impX, impY) / 240) : 0;
+
+  // Random meeting zone near the center of the crimson cloth
+  const meetX = randFloat(-22, 22);
+  const meetY = randFloat(-14, 14);
+
+  const bodies = [0, 1, 2].map((i) => {
+    const startX = slots[i] + randFloat(-6, 6);
+    const startY = randFloat(-6, 6);
+    const dx = meetX - startX;
+    const dy = meetY - startY;
+    const speedFactor = randFloat(2.0, 2.75);
+    const fromDeg = prevFaces[i] === 3 ? 0 : 180;
+    const restDeg = targetFaces[i] === 3 ? 0 : 180;
+    return {
+      slotX: slots[i],
+      x: startX,
+      y: startY,
+      z: randFloat(6, 16),
+      vx: dx * speedFactor + randFloat(-75, 75) + impX * 0.55,
+      vy: dy * speedFactor + randFloat(-75, 75) + impY * 0.55,
+      vz: randFloat(250, 380) + impBoost * 55,
+      rx: fromDeg,
+      ry: randFloat(-14, 14),
+      rz: randFloat(-10, 10),
+      vrx: randFloat(620, 1040),
+      vry: randFloat(-280, 280),
+      vrz: randFloat(-340, 340),
+      fromDeg,
+      restDeg,
+      targetRx: null,
+      landX: slots[i],
+      landY: 0,
+      landRz: 0,
+    };
+  });
+
+  let phase = 'roll'; // roll | hold | arrange
+  let elapsed = 0;
+  let phaseElapsed = 0;
+  let lastNow = performance.now();
+
+  function lockTargetRx(b) {
+    if (b.targetRx !== null) return;
+    let snapped = Math.round((b.rx - b.restDeg) / 360) * 360 + b.restDeg;
+    const minRx = b.fromDeg + 720;
+    while (snapped < minRx) snapped += 360;
+    b.targetRx = snapped;
+  }
+
+  function step(now) {
+    if (token !== activePhysicsToken || !coinsRow.isConnected) return;
+    const dt = Math.min(0.032, Math.max(0.001, (now - lastNow) / 1000));
+    lastNow = now;
+    elapsed += dt;
+    phaseElapsed += dt;
+
+    if (phase === 'roll') {
+      let allCalm = true;
+      for (const b of bodies) {
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.vz -= 1220 * dt;
+        b.z += b.vz * dt;
+
+        if (b.z <= 0) {
+          b.z = 0;
+          if (b.vz < -50) {
+            b.vz = -b.vz * 0.44;
+            b.vx += randFloat(-28, 28);
+            b.vy += randFloat(-24, 24);
+            sound.playCoinBounce(Math.abs(b.vz) / 260);
+          } else {
+            b.vz = 0;
+            const damp = Math.pow(0.14, dt);
+            b.vx *= damp;
+            b.vy *= damp;
+          }
+        }
+
+        const speed = Math.hypot(b.vx, b.vy);
+        if (b.x < -halfW) {
+          b.x = -halfW;
+          b.vx = Math.abs(b.vx) * 0.62;
+          b.vrz += randFloat(-60, 60);
+          if (speed > 70) sound.playCoinBounce(0.45);
+        } else if (b.x > halfW) {
+          b.x = halfW;
+          b.vx = -Math.abs(b.vx) * 0.62;
+          b.vrz += randFloat(-60, 60);
+          if (speed > 70) sound.playCoinBounce(0.45);
+        }
+
+        if (b.y < -halfH) {
+          b.y = -halfH;
+          b.vy = Math.abs(b.vy) * 0.62;
+          b.vrz += randFloat(-60, 60);
+          if (speed > 70) sound.playCoinBounce(0.45);
+        } else if (b.y > halfH) {
+          b.y = halfH;
+          b.vy = -Math.abs(b.vy) * 0.62;
+          b.vrz += randFloat(-60, 60);
+          if (speed > 70) sound.playCoinBounce(0.45);
+        }
+      }
+
+      // Pairwise elastic coin-to-coin collisions
+      for (const [i, j] of [
+        [0, 1],
+        [0, 2],
+        [1, 2],
+      ]) {
+        const a = bodies[i];
+        const b = bodies[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 0.001 && dist < minDist && Math.abs(a.z - b.z) < 28) {
+          const nx = dx / dist;
+          const ny = dy / dist;
+          const overlap = (minDist - dist) * 0.5;
+          a.x = Math.max(-halfW, Math.min(halfW, a.x - nx * overlap));
+          a.y = Math.max(-halfH, Math.min(halfH, a.y - ny * overlap));
+          b.x = Math.max(-halfW, Math.min(halfW, b.x + nx * overlap));
+          b.y = Math.max(-halfH, Math.min(halfH, b.y + ny * overlap));
+
+          const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+          if (vn < 0) {
+            const imp = -(1 + 0.84) * vn * 0.5;
+            a.vx -= imp * nx;
+            a.vy -= imp * ny;
+            b.vx += imp * nx;
+            b.vy += imp * ny;
+            a.vry += randFloat(-140, 140);
+            b.vry += randFloat(-140, 140);
+            a.vrz += randFloat(-180, 180);
+            b.vrz += randFloat(-180, 180);
+            if (a.z < 10) a.vz = Math.max(a.vz, 55);
+            if (b.z < 10) b.vz = Math.max(b.vz, 55);
+            spawnClashSpark(coinsRow, (a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
+            sound.playCoinClash(Math.abs(vn) / 220);
+          }
+        }
+      }
+
+      // 3D tumbling orientation & settling to exact target face
+      for (const b of bodies) {
+        const speed = Math.hypot(b.vx, b.vy);
+        if (b.z > 0 || speed > 95) {
+          b.rx += b.vrx * dt;
+          b.ry += b.vry * dt;
+          b.rz += b.vrz * dt;
+          if (b.z === 0) {
+            const aDamp = Math.pow(0.28, dt);
+            b.vrx *= aDamp;
+            b.vry *= aDamp;
+            b.vrz *= aDamp;
+          }
+          allCalm = false;
+        } else {
+          lockTargetRx(b);
+          const settle = 1 - Math.pow(0.002, dt);
+          b.rx += (b.targetRx - b.rx) * settle;
+          b.ry += (0 - b.ry) * settle;
+          b.rz += b.vrz * dt;
+          b.vrz *= Math.pow(0.12, dt);
+          if (Math.abs(b.targetRx - b.rx) > 2 || Math.abs(b.ry) > 2 || speed > 18) {
+            allCalm = false;
+          }
+        }
+        if (elapsed > 0.95) {
+          lockTargetRx(b);
+          const settleFast = 1 - Math.pow(0.0005, dt);
+          b.rx += (b.targetRx - b.rx) * settleFast;
+          b.ry += (0 - b.ry) * settleFast;
+        }
+      }
+
+      if ((elapsed >= 0.85 && allCalm) || elapsed >= 1.45) {
+        for (const b of bodies) {
+          lockTargetRx(b);
+          b.z = 0;
+          b.rx = b.targetRx;
+          b.ry = 0;
+          b.landX = b.x;
+          b.landY = b.y;
+          b.landRz = b.rz;
+        }
+        phase = 'hold';
+        phaseElapsed = 0;
+      }
+    } else if (phase === 'hold') {
+      if (phaseElapsed >= 0.22) {
+        phase = 'arrange';
+        phaseElapsed = 0;
+        sound.playCoinArrange();
+      }
+    } else if (phase === 'arrange') {
+      const u = Math.min(1, phaseElapsed / 0.34);
+      const e = 1 - Math.pow(1 - u, 3);
+      for (const b of bodies) {
+        b.x = b.landX + (b.slotX - b.landX) * e;
+        b.y = b.landY * (1 - e);
+        b.rz = b.landRz * (1 - e);
+        b.z = 0;
+        b.rx = b.targetRx;
+        b.ry = 0;
+      }
+      if (u >= 1) {
+        animFrameId = null;
+        onDone();
+        return;
+      }
+    }
+
+    for (let i = 0; i < 3; i += 1) {
+      applyCoinTransform(coinRefs[i], bodies[i]);
+    }
+    animFrameId = window.requestAnimationFrame(step);
+  }
+
+  animFrameId = window.requestAnimationFrame(step);
 }
 
 function renderHexStack(linesData, { compact = false } = {}) {
@@ -309,9 +558,8 @@ const state = {
   isTossing: false,
   prevCoins: [3, 2, 3],
   lastCoins: [3, 2, 3],
-  tossPhysics: generateTossPhysics(),
   tossCount: 0,
-  lastTossSummary: '輕按「擲銅錢」或搖動手機',
+  lastTossSummary: '輕點紅布、按按鈕，或搖動手機擲幣',
   lineValues: [],
   castId: null,
   castTime: null,
@@ -414,6 +662,7 @@ function setHistory(list) {
 }
 
 function resetCast() {
+  stopCoinPhysics();
   if (tossTimer) {
     window.clearTimeout(tossTimer);
     tossTimer = null;
@@ -426,13 +675,13 @@ function resetCast() {
   state.savedCastId = null;
   state.prevCoins = [3, 2, 3];
   state.lastCoins = [3, 2, 3];
-  state.lastTossSummary = '輕按「擲銅錢」或搖動手機';
+  state.lastTossSummary = '輕點紅布、按按鈕，或搖動手機擲幣';
   state.feedback = '';
   state.feedbackWarn = false;
   render();
 }
 
-function tossOnce() {
+function tossOnce(impulse = null) {
   if (state.isTossing || state.lineValues.length >= 6) return;
 
   if (!state.castId) {
@@ -451,14 +700,13 @@ function tossOnce() {
   }
 
   const { coins, sum } = tossThreeCoins();
-  state.prevCoins = [...state.lastCoins];
+  const prevFaces = [...state.lastCoins];
+  state.prevCoins = prevFaces;
   state.lastCoins = coins;
-  state.tossPhysics = generateTossPhysics();
   state.tossCount += 1;
   render();
 
-  tossTimer = window.setTimeout(() => {
-    tossTimer = null;
+  runCoinPhysics(prevFaces, coins, impulse, () => {
     state.isTossing = false;
     state.lineValues.push(sum);
     const heads = coins.filter((v) => v === 3).length;
@@ -475,7 +723,7 @@ function tossOnce() {
       state.castTime = new Date().toISOString();
     }
     render();
-  }, 1680);
+  });
 }
 
 function castAllAtOnce() {
@@ -490,14 +738,14 @@ function castAllAtOnce() {
     batch.push(tossThreeCoins());
   }
   const finalDraw = batch[batch.length - 1];
-  state.prevCoins = [...state.lastCoins];
-  if (finalDraw) state.lastCoins = finalDraw.coins;
-  state.tossPhysics = generateTossPhysics();
+  const prevFaces = [...state.lastCoins];
+  const targetFaces = finalDraw ? finalDraw.coins : [...state.lastCoins];
+  state.prevCoins = prevFaces;
+  state.lastCoins = targetFaces;
   state.tossCount += 1;
   render();
 
-  tossTimer = window.setTimeout(() => {
-    tossTimer = null;
+  runCoinPhysics(prevFaces, targetFaces, null, () => {
     state.isTossing = false;
     for (const item of batch) {
       state.lineValues.push(item.sum);
@@ -506,7 +754,7 @@ function castAllAtOnce() {
     state.resultSubTab = 'overview';
     sound.playComplete();
     render();
-  }, 1680);
+  });
 }
 
 function handleDeviceMotion(event) {
@@ -515,18 +763,25 @@ function handleDeviceMotion(event) {
 
   const linear = event.acceleration;
   let mag = 0;
+  let impX = 0;
+  let impY = 0;
   if (linear && (linear.x !== null || linear.y !== null || linear.z !== null)) {
-    mag = Math.hypot(linear.x || 0, linear.y || 0, linear.z || 0);
+    const ax = linear.x || 0;
+    const ay = linear.y || 0;
+    mag = Math.hypot(ax, ay, linear.z || 0);
     if (mag < 12) return;
+    impX = Math.max(-240, Math.min(240, ax * 14));
+    impY = Math.max(-240, Math.min(240, -ay * 14));
   } else {
     const acc = event.accelerationIncludingGravity;
     if (!acc || (acc.x === null && acc.y === null && acc.z === null)) return;
     if (prevAccel) {
-      mag = Math.hypot(
-        (acc.x || 0) - prevAccel.x,
-        (acc.y || 0) - prevAccel.y,
-        (acc.z || 0) - prevAccel.z
-      );
+      const dx = (acc.x || 0) - prevAccel.x;
+      const dy = (acc.y || 0) - prevAccel.y;
+      const dz = (acc.z || 0) - prevAccel.z;
+      mag = Math.hypot(dx, dy, dz);
+      impX = Math.max(-240, Math.min(240, dx * 12));
+      impY = Math.max(-240, Math.min(240, -dy * 12));
     }
     prevAccel = { x: acc.x || 0, y: acc.y || 0, z: acc.z || 0 };
     if (mag < 16) return;
@@ -535,7 +790,7 @@ function handleDeviceMotion(event) {
   const now = Date.now();
   if (now - lastShakeAt < 950) return;
   lastShakeAt = now;
-  tossOnce();
+  tossOnce({ x: impX, y: impY });
 }
 
 async function toggleShakeSensor() {
@@ -733,16 +988,24 @@ function renderCastingScreen() {
   panel.append(chips);
 
   const stage = el('div', 'ic-cast-stage');
-  const arena = el('div', 'ic-coin-arena');
-  const coinsRow = el('div', `ic-coins-row${state.isTossing ? ' is-tossing' : ''}`);
-  coinsRow.dataset.toss = String(state.tossCount);
-  coinsRow.append(el('span', 'ic-clash-ring'));
-  state.lastCoins.forEach((face, idx) => {
-    coinsRow.append(renderCoin3D(idx, state.prevCoins[idx], face, state.tossPhysics[idx]));
+  const arena = el('div', `ic-coin-arena${state.isTossing ? ' is-busy' : ''}`);
+  arena.title = '輕點紅布擲銅錢';
+  arena.addEventListener('click', () => {
+    if (!state.isTossing && state.lineValues.length < 6) tossOnce();
   });
+  const coinsRow = el('div', 'ic-coins-row');
+  coinsRow.dataset.toss = String(state.tossCount);
+  const { slots } = getCoinMetrics(coinsRow);
+  const displayFaces = state.isTossing ? state.prevCoins : state.lastCoins;
+  const coinRefs = displayFaces.map((face, idx) => {
+    const refs = renderCoin3D(idx, face, slots[idx]);
+    coinsRow.append(refs.wrap);
+    return refs;
+  });
+  activeStageRefs = { coinsRow, coins: coinRefs };
   arena.append(
     coinsRow,
-    el('div', 'ic-last-toss', state.isTossing ? '銅錢落桌碰撞翻滾中…' : state.lastTossSummary)
+    el('div', 'ic-last-toss', state.isTossing ? '銅錢滾動碰撞中…' : state.lastTossSummary)
   );
 
   const hexBox = el('div', 'ic-hex-box');
@@ -771,7 +1034,7 @@ function renderCastingScreen() {
   );
   tossBtn.type = 'button';
   tossBtn.disabled = state.isTossing;
-  tossBtn.addEventListener('click', tossOnce);
+  tossBtn.addEventListener('click', () => tossOnce());
 
   const allBtn = el('button', 'ic-btn', '⚡ 一鍵成卦');
   allBtn.type = 'button';
@@ -1197,6 +1460,10 @@ function renderTabs() {
     btn.setAttribute('role', 'tab');
     btn.setAttribute('aria-selected', String(state.activeTab === t.id));
     btn.addEventListener('click', () => {
+      if (t.id !== 'cast' && state.isTossing) {
+        stopCoinPhysics();
+        state.isTossing = false;
+      }
       state.activeTab = t.id;
       render();
     });

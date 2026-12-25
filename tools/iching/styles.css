@@ -463,8 +463,11 @@ textarea {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  padding: 20px 12px 14px;
+  padding: 16px 10px 14px;
   border-radius: 14px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
   background:
     repeating-linear-gradient(
       45deg,
@@ -499,6 +502,10 @@ textarea {
   gap: 8px;
 }
 
+.ic-coin-arena.is-busy {
+  cursor: default;
+}
+
 .ic-coin-arena::before {
   content: '';
   position: absolute;
@@ -516,49 +523,59 @@ textarea {
 .ic-coins-row {
   position: relative;
   z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  min-height: 118px;
-  padding: 26px 0 18px;
   width: 100%;
+  height: 148px;
 }
 
-.ic-clash-ring {
+.ic-clash-spark {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 72px;
-  height: 72px;
-  margin: -36px 0 0 -36px;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
   border-radius: 50%;
   pointer-events: none;
-  opacity: 0;
-  border: 2px solid rgba(242, 213, 139, 0.85);
+  z-index: 4;
+  border: 2px solid rgba(242, 213, 139, 0.9);
   box-shadow:
-    0 0 18px rgba(242, 213, 139, 0.55),
-    inset 0 0 12px rgba(242, 213, 139, 0.35);
+    0 0 16px rgba(242, 213, 139, 0.6),
+    inset 0 0 10px rgba(242, 213, 139, 0.35);
+  animation: coin-spark-pop 0.38s ease-out forwards;
+}
+
+@keyframes coin-spark-pop {
+  0% {
+    opacity: 0.9;
+    transform: translate3d(var(--sx, 0px), var(--sy, 0px), 0) scale(0.28);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--sx, 0px), var(--sy, 0px), 0) scale(1.38);
+  }
 }
 
 .ic-coin-wrap {
-  position: relative;
+  position: absolute;
+  left: 50%;
+  top: 50%;
   width: 60px;
   height: 60px;
-  flex-shrink: 0;
+  margin: -30px 0 0 -30px;
   perspective: 700px;
   -webkit-perspective: 700px;
+  will-change: transform;
   z-index: 2;
 }
 
 @media (min-width: 540px) {
   .ic-coins-row {
-    gap: 20px;
-    min-height: 136px;
+    height: 168px;
   }
   .ic-coin-wrap {
     width: 74px;
     height: 74px;
+    margin: -37px 0 0 -37px;
   }
 }
 
@@ -580,6 +597,7 @@ textarea {
   height: 100%;
   transform-style: preserve-3d;
   -webkit-transform-style: preserve-3d;
+  will-change: transform;
 }
 
 .ic-coin-3d {
@@ -588,7 +606,7 @@ textarea {
   height: 100%;
   transform-style: preserve-3d;
   -webkit-transform-style: preserve-3d;
-  transform: rotateX(var(--rest-rx, 0deg));
+  will-change: transform;
 }
 
 .ic-coin-rim {
@@ -620,151 +638,6 @@ textarea {
   width: 100%;
   height: 100%;
   display: block;
-}
-
-.ic-coin-wrap:nth-of-type(1) {
-  --peak1: -40px;
-  --peak2: -18px;
-  --stagger: 0ms;
-}
-
-.ic-coin-wrap:nth-of-type(2) {
-  --peak1: -48px;
-  --peak2: -22px;
-  --stagger: 30ms;
-}
-
-.ic-coin-wrap:nth-of-type(3) {
-  --peak1: -42px;
-  --peak2: -19px;
-  --stagger: 55ms;
-}
-
-.ic-coins-row.is-tossing .ic-clash-ring {
-  animation: coin-clash-flash 1.58s ease-out forwards;
-}
-
-.ic-coins-row.is-tossing .ic-coin-wrap {
-  animation: coin-table-move 1.58s linear forwards;
-  animation-delay: var(--stagger, 0ms);
-}
-
-.ic-coins-row.is-tossing .ic-coin-jump {
-  animation: coin-jump-bounce 1.58s ease-out forwards;
-  animation-delay: var(--stagger, 0ms);
-}
-
-.ic-coins-row.is-tossing .ic-coin-3d {
-  animation: coin-tumble-3d 1.58s linear forwards;
-  animation-delay: var(--stagger, 0ms);
-}
-
-.ic-coins-row.is-tossing .ic-coin-shadow {
-  animation: coin-shadow-pulse 1.58s ease-out forwards;
-  animation-delay: var(--stagger, 0ms);
-}
-
-@keyframes coin-clash-flash {
-  0%, 25% {
-    opacity: 0;
-    transform: scale(0.25);
-  }
-  30% {
-    opacity: 0.85;
-    transform: scale(0.75);
-  }
-  48%, 100% {
-    opacity: 0;
-    transform: scale(1.45);
-  }
-}
-
-@keyframes coin-table-move {
-  0% {
-    transform: translate(0px, 0px);
-  }
-  18% {
-    transform: translate(var(--in-x, 0px), var(--in-y, 0px));
-  }
-  29% {
-    transform: translate(var(--clash-x, 0px), var(--clash-y, 0px));
-  }
-  44% {
-    transform: translate(var(--mid-x, 0px), var(--mid-y, 0px));
-  }
-  64% {
-    transform: translate(var(--land-x, 0px), var(--land-y, 0px));
-  }
-  78% {
-    transform: translate(var(--land-x, 0px), var(--land-y, 0px));
-  }
-  96%, 100% {
-    transform: translate(0px, 0px);
-  }
-}
-
-@keyframes coin-jump-bounce {
-  0% {
-    transform: translateY(0) scale(1);
-  }
-  18% {
-    transform: translateY(var(--peak1, -44px)) scale(1.15);
-  }
-  29% {
-    transform: translateY(0) scale(0.95);
-  }
-  44% {
-    transform: translateY(var(--peak2, -20px)) scale(1.07);
-  }
-  56% {
-    transform: translateY(0) scale(0.98);
-  }
-  63% {
-    transform: translateY(-6px) scale(1.02);
-  }
-  70%, 100% {
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes coin-tumble-3d {
-  0% {
-    transform: rotateX(var(--from-rx, 0deg)) rotateY(0deg) rotateZ(0deg);
-  }
-  29% {
-    transform: rotateX(var(--mid1-rx, 720deg)) rotateY(var(--tilt-y, 38deg)) rotateZ(var(--spin-z1, 140deg));
-  }
-  54% {
-    transform: rotateX(var(--mid2-rx, 1260deg)) rotateY(var(--tilt-y-neg, -20deg)) rotateZ(var(--spin-z2, 260deg));
-  }
-  70% {
-    transform: rotateX(var(--to-rx, 1440deg)) rotateY(0deg) rotateZ(var(--land-rz, 0deg));
-  }
-  78% {
-    transform: rotateX(var(--to-rx, 1440deg)) rotateY(0deg) rotateZ(var(--land-rz, 0deg));
-  }
-  96%, 100% {
-    transform: rotateX(var(--to-rx, 1440deg)) rotateY(0deg) rotateZ(0deg);
-  }
-}
-
-@keyframes coin-shadow-pulse {
-  0%, 29%, 56%, 70%, 100% {
-    transform: scale(1);
-    opacity: 0.9;
-  }
-  18% {
-    transform: scale(0.46);
-    opacity: 0.24;
-  }
-  44% {
-    transform: scale(0.72);
-    opacity: 0.48;
-  }
-  63% {
-    transform: scale(0.88);
-    opacity: 0.68;
-  }
 }
 
 .ic-last-toss {
