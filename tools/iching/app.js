@@ -806,17 +806,17 @@ function renderResultScreen(reading) {
     return item;
   };
 
-  pair.append(makeHeroItem(reading.relating ? '本卦' : '本卦（靜卦）', reading.primary));
+  pair.append(makeHeroItem(reading.relating ? '本卦・現在' : '本卦・現在（靜卦）', reading.primary));
   if (reading.relating) {
     pair.append(el('span', 'ic-hero-arrow', '→'));
-    pair.append(makeHeroItem('變卦', reading.relating));
+    pair.append(makeHeroItem('變卦・未來走向', reading.relating));
   }
   hero.append(pair);
 
   const foot = el('div', 'ic-hero-foot');
   foot.append(
-    el('span', '', `互卦：第 ${reading.nuclear.number} 卦・${reading.nuclear.fullName}`),
-    el('span', '', `動爻：${reading.movingIndices.length > 0 ? reading.movingIndices.map((i) => reading.lines[i].label).join('、') : '無'}`)
+    el('span', '', `互卦（中間過程）：第 ${reading.nuclear.number} 卦・${reading.nuclear.fullName}`),
+    el('span', '', `動爻（轉折點）：${reading.movingIndices.length > 0 ? reading.movingIndices.map((i) => reading.lines[i].label).join('、') : '無'}`)
   );
   hero.append(foot);
   panel.append(hero);
@@ -840,26 +840,44 @@ function renderResultScreen(reading) {
 
   const card = el('div', 'ic-reading-card');
   if (state.resultSubTab === 'overview') {
+    const ruleBox = el('div', 'ic-rule-line');
+    ruleBox.append(
+      el('span', 'ic-rule-title', '📌 怎麼看這組卦（解卦重點）'),
+      document.createTextNode(reading.movingRule)
+    );
     card.append(
-      el('div', 'ic-rule-line', reading.movingRule),
-      renderRowItem('傳統卦辭', reading.primary.judgement),
+      ruleBox,
+      el('p', 'ic-card-note', `以下為本卦「${reading.primary.fullName}」解讀，代表目前處境：`),
+      renderRowItem('傳統卦辭（原文）', reading.primary.judgement),
       renderRowItem('白話總論', reading.primary.summary),
       renderRowItem('核心心法', reading.primary.advice)
     );
+    if (reading.relating) {
+      card.append(
+        renderRowItem(
+          `變卦走向・${reading.relating.fullName}（未來趨勢）`,
+          reading.relating.summary
+        )
+      );
+    }
   } else if (state.resultSubTab === 'aspects') {
     card.append(
+      el('p', 'ic-card-note', `依本卦「${reading.primary.fullName}」推演現況建議：`),
       renderRowItem('事業與決策', reading.primary.career),
       renderRowItem('感情與人際', reading.primary.love)
     );
     if (reading.relating) {
       card.append(
         renderRowItem(
-          `變卦趨勢｜${reading.relating.fullName}`,
+          `變卦走向｜${reading.relating.fullName}（未來趨勢）`,
           `${reading.relating.summary} ${reading.relating.advice}`
         )
       );
     }
   } else {
+    card.append(
+      el('p', 'ic-card-note', '由下往上為初爻至上爻；紅框標示「動爻」（事情轉折點，陰陽反轉後成為變卦）。')
+    );
     const list = el('div', 'ic-lines-list');
     for (const l of reading.lines) {
       const row = el('div', `ic-lines-item${l.isMoving ? ' is-moving' : ''}`);
@@ -870,7 +888,7 @@ function renderResultScreen(reading) {
       );
       list.append(row);
     }
-    card.append(list, renderRowItem(`互卦內在脈絡｜${reading.nuclear.fullName}`, reading.nuclear.summary));
+    card.append(list, renderRowItem(`互卦（中間過程與內在脈絡）｜${reading.nuclear.fullName}`, reading.nuclear.summary));
   }
   panel.append(card);
 

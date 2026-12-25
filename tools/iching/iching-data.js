@@ -137,22 +137,22 @@ function getMovingRule(movingIndices, primary, relating) {
   const labels = movingIndices.map((idx) => `第 ${idx + 1} 爻`);
 
   if (count === 0) {
-    return `六爻皆靜，無動爻：以本卦「${primary.fullName}」的卦辭與整體卦義為主。`;
+    return `六爻皆靜（無動爻）：局勢相對穩定，直接看「本卦・${primary.fullName}」的整體卦義即可。`;
   }
   if (count === 1) {
-    return `1 爻發動（${labels[0]}）：以本卦「${primary.fullName}」該動爻為核心重點，並參照變卦「${relating.fullName}」看趨勢。`;
+    return `1 爻發動（${labels[0]}）：以本卦「${primary.fullName}」的該動爻為重點，再對照變卦「${relating.fullName}」看後續走向。`;
   }
   if (count === 2) {
-    return `2 爻發動（${labels.join('、')}）：以本卦兩條動爻同參，傳統上以上方那條動爻（${labels[1]}）為主。`;
+    return `2 爻發動（${labels.join('、')}）：同參本卦這兩條動爻（傳統以上方 ${labels[1]} 為主），並對照變卦看趨勢。`;
   }
   if (count === 3) {
-    return `3 爻發動：本卦「${primary.fullName}」與變卦「${relating.fullName}」並重，本卦看當下、變卦看未來結果。`;
+    return `3 爻發動：本卦「${primary.fullName}」看現在處境、變卦「${relating.fullName}」看未來走向，兩者並重。`;
   }
   if (count === 4) {
-    return `4 爻發動：改以變卦「${relating.fullName}」的兩條靜爻為主來判斷（以下方靜爻為重）。`;
+    return `4 爻發動：變動較大，改以變卦「${relating.fullName}」的兩條靜爻為主要參考（以下方靜爻為重）。`;
   }
   if (count === 5) {
-    return `5 爻發動：以變卦「${relating.fullName}」唯一那條靜爻作為核心關鍵提示。`;
+    return `5 爻發動：局勢大幅轉向，以變卦「${relating.fullName}」唯一那條靜爻為核心提示。`;
   }
   // count === 6
   if (primary.number === 1) {
@@ -161,7 +161,7 @@ function getMovingRule(movingIndices, primary, relating) {
   if (primary.number === 2) {
     return '坤卦六爻皆動：參照「用六・利永貞」，堅守正道與恆心自能長久。';
   }
-  return `六爻皆動：局勢全面翻轉，直接以變卦「${relating.fullName}」的卦辭為主要指引。`;
+  return `六爻皆動：局勢全面翻轉，直接以變卦「${relating.fullName}」作為主要指引。`;
 }
 
 export function computeReading(lineValues) {

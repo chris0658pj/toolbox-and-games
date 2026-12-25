@@ -972,6 +972,24 @@ textarea {
   line-height: 1.48;
 }
 
+.ic-rule-title {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--gold-bright);
+  letter-spacing: 0.05em;
+}
+
+.ic-card-note {
+  margin: 0;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed rgba(212, 169, 79, 0.2);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
 .ic-row-item h4 {
   margin: 0 0 3px;
   font-family: var(--font-serif);
