@@ -583,10 +583,10 @@ textarea {
   position: absolute;
   left: 12%;
   right: 12%;
-  bottom: -9px;
-  height: 11px;
+  bottom: -10px;
+  height: 13px;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(16, 2, 2, 0.72), transparent);
+  background: radial-gradient(closest-side, rgba(14, 2, 2, 0.78), transparent);
   transform: scale(1);
   opacity: 0.9;
   pointer-events: none;
@@ -613,25 +613,60 @@ textarea {
   position: absolute;
   inset: 1px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #c79a3e, #6b4e16);
-  transform: translateZ(0px);
+  background: linear-gradient(
+    145deg,
+    #f5d98a 0%,
+    #b58429 28%,
+    #61430e 56%,
+    #d9ad4c 82%,
+    #7d5816 100%
+  );
+  box-shadow: inset 0 0 0 1px rgba(62, 40, 8, 0.55);
+  pointer-events: none;
+}
+
+.ic-coin-rim.is-mid {
+  background: linear-gradient(
+    145deg,
+    #cfa142 0%,
+    #785415 35%,
+    #473009 62%,
+    #b9882c 88%,
+    #61420f 100%
+  );
 }
 
 .ic-coin-face {
   position: absolute;
   inset: 0;
   border-radius: 50%;
+  overflow: hidden;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.4));
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
+}
+
+.ic-coin-face::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: linear-gradient(
+    125deg,
+    transparent 18%,
+    rgba(255, 248, 220, 0.52) 48%,
+    transparent 72%
+  );
+  opacity: var(--glint, 0.12);
+  pointer-events: none;
 }
 
 .ic-coin-face.is-front {
-  transform: translateZ(1.5px);
+  transform: translateZ(3.6px);
 }
 
 .ic-coin-face.is-back {
-  transform: rotateX(180deg) translateZ(1.5px);
+  transform: rotateX(180deg) translateZ(3.6px);
 }
 
 .ic-coin-svg {
