@@ -5,6 +5,7 @@ import {
   SAMPLE_QUESTIONS,
   TRIGRAMS,
   buildAIPrompt,
+  buildQuestionAnswer,
   computeReading,
 } from './iching-data.js';
 import { createSoundEngine } from './sound.js';
@@ -1120,6 +1121,25 @@ function renderRowItem(title, body) {
   return item;
 }
 
+function renderQuestionAnswerCard(reading, question) {
+  const ans = buildQuestionAnswer(reading, question);
+  if (!ans) return null;
+
+  const card = el('div', 'ic-answer-card');
+  const head = el('div', 'ic-answer-head');
+  head.append(
+    el('span', 'ic-answer-title', `🎯 ${ans.topicLabel}`),
+    el('span', 'ic-answer-stance', ans.stance)
+  );
+  const qLine = el('p', 'ic-answer-q', `問：「${ans.question}」｜${ans.trend}`);
+  const list = el('div', 'ic-answer-list');
+  for (const part of ans.parts) {
+    list.append(el('p', 'ic-answer-line', part));
+  }
+  card.append(head, qLine, list);
+  return card;
+}
+
 function renderResultScreen(reading) {
   const panel = el('div', 'ic-panel');
 
@@ -1139,10 +1159,6 @@ function renderResultScreen(reading) {
 
   topbar.append(backBtn, saveBtn);
   panel.append(topbar);
-
-  if (state.question.trim()) {
-    panel.append(el('div', 'ic-question-pill', `問：${state.question.trim()}`));
-  }
 
   if (state.feedback) {
     const fb = el('p', 'ic-feedback', state.feedback);
@@ -1180,6 +1196,9 @@ function renderResultScreen(reading) {
   );
   hero.append(foot);
   panel.append(hero);
+
+  const ansCard = renderQuestionAnswerCard(reading, state.question);
+  if (ansCard) panel.append(ansCard);
 
   // Segmented Detail Sub-tabs
   const subtabs = el('div', 'ic-subtabs');
@@ -1480,6 +1499,8 @@ function renderHistoryTab() {
 
     if (expanded && Array.isArray(rec.lineValues) && rec.lineValues.length === 6) {
       const r = computeReading(rec.lineValues);
+      const ansCard = renderQuestionAnswerCard(r, rec.question || '');
+      if (ansCard) item.append(ansCard);
       const card = el('div', 'ic-reading-card');
       card.append(
         el('div', 'ic-rule-line', r.movingRule),

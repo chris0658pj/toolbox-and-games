@@ -210,6 +210,58 @@ export function computeReading(lineValues) {
   };
 }
 
+const LUCK_STANCE_MAP = {
+  大吉: '大吉・順勢推進',
+  吉: '正向可行・把握時機',
+  小吉: '小吉・穩步小試',
+  先難後吉: '先磨後順・耐心打底',
+  吉中帶警: '可行但須留意細節',
+  中平: '持平觀望・伺機而動',
+  謹慎: '宜守不宜攻・先避風險',
+};
+
+export function buildQuestionAnswer(reading, question = '') {
+  const q = typeof question === 'string' ? question.trim() : '';
+  if (!q) return null;
+
+  const isLove = /感情|愛情|戀愛|桃花|對象|曖昧|分手|復合|結婚|婚姻|伴侶|男友|女友|老公|老婆|人際|相處|朋友|家人|關係|互動/.test(q);
+  const isCareer = /事業|工作|專案|計畫|轉職|換工作|升遷|面試|求職|合作|創業|投資|財運|理財|買賣|考試|學業|方向|發展|業務|團隊/.test(q);
+  const isDecision = /適合|要不要|該不該|可以嗎|能不能|好不好|好嗎|推動|決定|選擇|買不買|去不去|行不行|值得|應該|會不會/.test(q);
+
+  let topicLabel = '運勢回應';
+  let field = 'summary';
+  if (isLove && !isCareer) {
+    topicLabel = isDecision ? '感情・人際決策' : '感情・人際回應';
+    field = 'love';
+  } else if (isLove && isCareer) {
+    topicLabel = isDecision ? '感情・人際決策' : '感情・人際回應';
+    field = 'love';
+  } else if (isCareer) {
+    topicLabel = isDecision ? '事業・決策評估' : '事業・發展回應';
+    field = 'career';
+  } else if (isDecision) {
+    topicLabel = '決策評估';
+    field = 'career';
+  }
+
+  const dominant =
+    reading.movingIndices.length >= 4 && reading.relating
+      ? reading.relating
+      : reading.primary;
+  const stance = LUCK_STANCE_MAP[dominant.luck] || dominant.luck;
+  const trend = reading.relating
+    ? `${reading.primary.luck} → ${reading.relating.luck}`
+    : `${reading.primary.luck}（靜卦）`;
+
+  const parts = [`現況【${reading.primary.fullName}】：${reading.primary[field]}`];
+  if (reading.relating) {
+    parts.push(`後續走向【${reading.relating.fullName}】：${reading.relating[field]}`);
+  }
+  parts.push(`關鍵建議：${dominant.advice}`);
+
+  return { question: q, topicLabel, stance, trend, parts };
+}
+
 export function buildAIPrompt(reading, question = '') {
   const { primary, relating, lines, movingIndices } = reading;
   const qText = question && question.trim() ? question.trim() : '近期運勢與方向';
