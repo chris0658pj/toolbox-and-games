@@ -91,86 +91,77 @@ function renderCoinSVG(face) {
   const fieldId = `coin-fld-${coinSvgUid}`;
   const collarId = `coin-col-${coinSvgUid}`;
   if (face === 3) {
-    return `<svg viewBox="0 0 120 120" class="ic-coin-svg" role="img" aria-label="銅錢正面（陽）">
+    return `<svg viewBox="0 0 120 120" class="ic-coin-svg" role="img" aria-label="銅錢正面（古金陽）">
       <defs>
         <linearGradient id="${rimId}" x1="14%" y1="10%" x2="86%" y2="90%">
-          <stop offset="0%" stop-color="#fff0bd"/>
-          <stop offset="28%" stop-color="#e0b452"/>
-          <stop offset="68%" stop-color="#8a6319"/>
-          <stop offset="100%" stop-color="#4a330a"/>
+          <stop offset="0%" stop-color="#fff2c2"/>
+          <stop offset="48%" stop-color="#e2b44f"/>
+          <stop offset="100%" stop-color="#7c5612"/>
         </linearGradient>
-        <radialGradient id="${fieldId}" cx="42%" cy="38%" r="65%">
-          <stop offset="0%" stop-color="#e3be68"/>
-          <stop offset="56%" stop-color="#b8892e"/>
-          <stop offset="100%" stop-color="#7a5818"/>
+        <radialGradient id="${fieldId}" cx="42%" cy="36%" r="68%">
+          <stop offset="0%" stop-color="#edd07c"/>
+          <stop offset="58%" stop-color="#c49334"/>
+          <stop offset="100%" stop-color="#85601a"/>
         </radialGradient>
         <linearGradient id="${collarId}" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#fae4a4"/>
-          <stop offset="52%" stop-color="#b98a2f"/>
-          <stop offset="100%" stop-color="#583c0c"/>
+          <stop offset="0%" stop-color="#fae6a8"/>
+          <stop offset="100%" stop-color="#6e4c11"/>
         </linearGradient>
       </defs>
-      <circle cx="60" cy="60" r="58.5" fill="url(#${rimId})" stroke="#4a320b" stroke-width="2"/>
-      <path d="M18 39 A49 49 0 0 1 82 16" fill="none" stroke="#fff4cc" stroke-width="2.1" stroke-linecap="round" opacity="0.7"/>
-      <circle cx="60" cy="60" r="48.5" fill="none" stroke="#53380d" stroke-width="2.4" opacity="0.88"/>
+      <circle cx="60" cy="60" r="58.5" fill="url(#${rimId})" stroke="#4c3209" stroke-width="2"/>
+      <path d="M18 39 A49 49 0 0 1 82 16" fill="none" stroke="rgba(255,250,232,0.55)" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="60" cy="60" r="48.5" fill="none" stroke="#4f3509" stroke-width="2.3" opacity="0.88"/>
       <circle cx="60" cy="60" r="47.5" fill="url(#${fieldId})"/>
-      <circle cx="60" cy="60" r="46.2" fill="none" stroke="#fae5ab" stroke-width="0.9" opacity="0.32"/>
-      <rect x="40" y="40" width="40" height="40" rx="3" fill="url(#${collarId})" stroke="#4f350a" stroke-width="1.4"/>
-      <path d="M41.5 78.5 V41.5 H78.5" fill="none" stroke="#fff0c0" stroke-width="1.1" opacity="0.65"/>
+      <rect x="40" y="40" width="40" height="40" rx="3" fill="url(#${collarId})" stroke="#4f3509" stroke-width="1.3"/>
+      <path d="M41.5 78.5 V41.5 H78.5" fill="none" stroke="rgba(255,248,220,0.48)" stroke-width="1"/>
       <rect x="45" y="45" width="30" height="30" rx="1.5" fill="#240807"/>
-      <path d="M45 75 V45 H75" fill="none" stroke="#0d0202" stroke-width="3.2" opacity="0.85"/>
-      <path d="M45 75 H75 V45" fill="none" stroke="#7c5b1e" stroke-width="1.4" opacity="0.65"/>
-      <g font-family="Georgia, 'Songti TC', serif" font-size="16" font-weight="700" text-anchor="middle">
-        <text x="60.9" y="34.1" fill="#3a2506" opacity="0.82">乾</text>
-        <text x="60" y="33" fill="#fae29c" stroke="#6d4c12" stroke-width="0.6">乾</text>
-        <text x="60.9" y="100.6" fill="#3a2506" opacity="0.82">隆</text>
-        <text x="60" y="99.5" fill="#fae29c" stroke="#6d4c12" stroke-width="0.6">隆</text>
-        <text x="94.4" y="66.6" fill="#3a2506" opacity="0.82">通</text>
-        <text x="93.5" y="65.5" fill="#fae29c" stroke="#6d4c12" stroke-width="0.6">通</text>
-        <text x="27.4" y="66.6" fill="#3a2506" opacity="0.82">寶</text>
-        <text x="26.5" y="65.5" fill="#fae29c" stroke="#6d4c12" stroke-width="0.6">寶</text>
+      <path d="M45 75 V45 H75" fill="none" stroke="rgba(0,0,0,0.72)" stroke-width="3"/>
+      <path d="M45 75 H75 V45" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+      <g font-family="Georgia, 'Songti TC', serif" font-size="16.5" font-weight="700" text-anchor="middle">
+        <text x="60.9" y="33.8" fill="#3f2806" opacity="0.85">乾</text>
+        <text x="60" y="32.7" fill="#fae4a0" stroke="#61410c" stroke-width="0.5">乾</text>
+        <text x="60.9" y="100.8" fill="#3f2806" opacity="0.85">隆</text>
+        <text x="60" y="99.7" fill="#fae4a0" stroke="#61410c" stroke-width="0.5">隆</text>
+        <text x="94.5" y="66.6" fill="#3f2806" opacity="0.85">通</text>
+        <text x="93.5" y="65.5" fill="#fae4a0" stroke="#61410c" stroke-width="0.5">通</text>
+        <text x="27.5" y="66.6" fill="#3f2806" opacity="0.85">寶</text>
+        <text x="26.5" y="65.5" fill="#fae4a0" stroke="#61410c" stroke-width="0.5">寶</text>
       </g>
     </svg>`;
   }
-  return `<svg viewBox="0 0 120 120" class="ic-coin-svg" role="img" aria-label="銅錢反面（陰）">
+  return `<svg viewBox="0 0 120 120" class="ic-coin-svg" role="img" aria-label="銅錢反面（黑漆嵌金陰）">
     <defs>
       <linearGradient id="${rimId}" x1="14%" y1="10%" x2="86%" y2="90%">
-        <stop offset="0%" stop-color="#f2d68d"/>
-        <stop offset="30%" stop-color="#c39742"/>
-        <stop offset="70%" stop-color="#6e4d16"/>
-        <stop offset="100%" stop-color="#3c2809"/>
+        <stop offset="0%" stop-color="#e0b85a"/>
+        <stop offset="48%" stop-color="#9c7426"/>
+        <stop offset="100%" stop-color="#423010"/>
       </linearGradient>
-      <radialGradient id="${fieldId}" cx="42%" cy="38%" r="65%">
-        <stop offset="0%" stop-color="#c9a255"/>
-        <stop offset="56%" stop-color="#967028"/>
-        <stop offset="100%" stop-color="#5c4112"/>
+      <radialGradient id="${fieldId}" cx="42%" cy="36%" r="68%">
+        <stop offset="0%" stop-color="#2a2621"/>
+        <stop offset="58%" stop-color="#1c1916"/>
+        <stop offset="100%" stop-color="#12100e"/>
       </radialGradient>
       <linearGradient id="${collarId}" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#e3c072"/>
-        <stop offset="55%" stop-color="#96712a"/>
-        <stop offset="100%" stop-color="#47300a"/>
+        <stop offset="0%" stop-color="#cfa247"/>
+        <stop offset="100%" stop-color="#4a3510"/>
       </linearGradient>
     </defs>
-    <circle cx="60" cy="60" r="58.5" fill="url(#${rimId})" stroke="#3b2608" stroke-width="2"/>
-    <path d="M18 39 A49 49 0 0 1 82 16" fill="none" stroke="#f7e2a8" stroke-width="1.9" stroke-linecap="round" opacity="0.58"/>
-    <circle cx="60" cy="60" r="48.5" fill="none" stroke="#3f290a" stroke-width="2.4" opacity="0.9"/>
+    <circle cx="60" cy="60" r="58.5" fill="url(#${rimId})" stroke="#2b1e09" stroke-width="2"/>
+    <path d="M18 39 A49 49 0 0 1 82 16" fill="none" stroke="rgba(255,250,232,0.55)" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="60" cy="60" r="48.5" fill="none" stroke="#2a1f0b" stroke-width="2.3" opacity="0.88"/>
     <circle cx="60" cy="60" r="47.5" fill="url(#${fieldId})"/>
-    <circle cx="60" cy="60" r="46.2" fill="none" stroke="#ead090" stroke-width="0.9" opacity="0.25"/>
-    <rect x="40" y="40" width="40" height="40" rx="3" fill="url(#${collarId})" stroke="#3f2909" stroke-width="1.4"/>
-    <path d="M41.5 78.5 V41.5 H78.5" fill="none" stroke="#f0d592" stroke-width="1.1" opacity="0.55"/>
+    <circle cx="60" cy="60" r="43" fill="none" stroke="#d4a94f" stroke-width="1" opacity="0.5"/>
+    <rect x="40" y="40" width="40" height="40" rx="3" fill="url(#${collarId})" stroke="#2a1f0b" stroke-width="1.3"/>
+    <path d="M41.5 78.5 V41.5 H78.5" fill="none" stroke="rgba(255,248,220,0.48)" stroke-width="1"/>
     <rect x="45" y="45" width="30" height="30" rx="1.5" fill="#240807"/>
-    <path d="M45 75 V45 H75" fill="none" stroke="#0d0202" stroke-width="3.2" opacity="0.85"/>
-    <path d="M45 75 H75 V45" fill="none" stroke="#6c4d18" stroke-width="1.4" opacity="0.6"/>
-    <g fill="none" stroke-linecap="round">
-      <path d="M24.9 51 Q30.9 43 36.9 51 M24.9 69 Q30.9 77 36.9 69 M26.9 60 H34.9" stroke="#2d1c05" stroke-width="3" opacity="0.75"/>
-      <path d="M24 50 Q30 42 36 50 M24 68 Q30 76 36 68 M26 59 H34" stroke="#e8c87a" stroke-width="2.4"/>
-      <path d="M84.9 51 Q90.9 43 96.9 51 M84.9 69 Q90.9 77 96.9 69 M86.9 60 H94.9" stroke="#2d1c05" stroke-width="3" opacity="0.75"/>
-      <path d="M84 50 Q90 42 96 50 M84 68 Q90 76 96 68 M86 59 H94" stroke="#e8c87a" stroke-width="2.4"/>
+    <path d="M45 75 V45 H75" fill="none" stroke="rgba(0,0,0,0.72)" stroke-width="3"/>
+    <path d="M45 75 H75 V45" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+    <g fill="none" stroke="#e5bd62" stroke-width="2" stroke-linecap="round">
+      <path d="M22 52 C27 44, 34 44, 35 53 C36 60, 25 60, 25 67 C25 74, 33 75, 36 69"/>
+      <path d="M98 52 C93 44, 86 44, 85 53 C84 60, 95 60, 95 67 C95 74, 87 75, 84 69"/>
     </g>
-    <circle cx="60.8" cy="27.8" r="3.6" fill="#2d1c05" opacity="0.78"/>
-    <circle cx="60" cy="26.8" r="3.3" fill="#e8c87a" stroke="#5b3f10" stroke-width="0.8"/>
-    <circle cx="60.8" cy="94.2" r="3.6" fill="#2d1c05" opacity="0.78"/>
-    <circle cx="60" cy="93.2" r="3.3" fill="#e8c87a" stroke="#5b3f10" stroke-width="0.8"/>
+    <circle cx="60" cy="26" r="2.8" fill="#e5bd62"/>
+    <circle cx="60" cy="94" r="2.8" fill="#e5bd62"/>
   </svg>`;
 }
 
