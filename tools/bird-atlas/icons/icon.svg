@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1B4332"/>
+      <stop offset="100%" stop-color="#0F291E"/>
+    </linearGradient>
+    <linearGradient id="wing" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4A90E2"/>
+      <stop offset="100%" stop-color="#1E56A0"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- Subtle gallery frame -->
+  <rect x="34" y="34" width="444" height="444" rx="84" fill="none" stroke="#D8E2DC" stroke-opacity="0.28" stroke-width="6"/>
+  <!-- Soft sun disc -->
+  <circle cx="352" cy="146" r="64" fill="#F9F9F6" fill-opacity="0.14"/>
+  <!-- Branch -->
+  <path d="M74 374 C180 342, 310 344, 438 308" stroke="#D8C79B" stroke-width="18" stroke-linecap="round" fill="none" opacity="0.88"/>
+  <!-- Taiwan Blue Magpie stylized icon -->
+  <g transform="translate(56, 52)">
+    <!-- Flowing long tail -->
+    <path d="M168 242 C110 296, 52 346, 12 392 C58 362, 122 316, 192 260 Z" fill="#2A6CD4"/>
+    <path d="M12 392 L46 364 L54 374 L24 398 Z" fill="#F9F9F6"/>
+    <!-- Legs -->
+    <path d="M214 252 L208 296 M240 248 L244 294" stroke="#E04F3E" stroke-width="9" stroke-linecap="round"/>
+    <!-- Blue body -->
+    <ellipse cx="222" cy="212" rx="76" ry="44" transform="rotate(-24 222 212)" fill="url(#wing)"/>
+    <!-- Wing highlight -->
+    <ellipse cx="212" cy="214" rx="48" ry="22" transform="rotate(-18 212 214)" fill="#66A9F5" opacity="0.72"/>
+    <!-- Black head -->
+    <circle cx="288" cy="158" r="34" fill="#14181D"/>
+    <path d="M258 170 C266 196, 294 204, 308 184 L288 158 Z" fill="#14181D"/>
+    <!-- Golden eye -->
+    <circle cx="299" cy="152" r="7" fill="#F6C945"/>
+    <circle cx="300" cy="152" r="3.2" fill="#111111"/>
+    <!-- Red beak -->
+    <path d="M318 152 L364 162 L318 174 Z" fill="#E04F3E"/>
+  </g>
+</svg>
