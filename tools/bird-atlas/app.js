@@ -456,15 +456,16 @@ function bindLiveField(id, setter) {
   });
 }
 
-function renderStudio() {
-  const el = document.getElementById('view-studio');
-  const sp = getSpeciesById(state.studioSpeciesId);
-  const exifSummary = formatExifLine(state.exif);
-  const hasExif = Boolean(
-    state.exif.camera_model || state.exif.lens_model || exifSummary || state.exif.shot_date
-  );
+function renderStudioPickerResults() {
+  const container = document.getElementById('bird-picker-results');
+  if (!container) return;
 
   const qNorm = normalizeText(state.pickerQuery);
+  if (!state.pickerOpen && qNorm.length === 0) {
+    container.innerHTML = '';
+    return;
+  }
+
   const filtered = qNorm
     ? state.species
         .filter((b) => {
@@ -483,6 +484,71 @@ function renderStudio() {
   const hasExact =
     !qNorm || state.species.some((b) => normalizeText(b.zh_name) === qNorm);
 
+  container.innerHTML = `<div class="picker-dropdown">
+    <div class="picker-list">
+      ${
+        filtered.length > 0
+          ? filtered
+              .map((b) => {
+                const active = state.studioSpeciesId === b.id;
+                return `<button type="button" data-pick-sp="${b.id}" class="picker-item ${
+                  active ? 'active' : ''
+                }">
+                  <div style="min-width:0">
+                    <div class="badge-row">
+                      <strong>${esc(b.zh_name)}</strong>
+                      ${
+                        b.is_endemic === 1
+                          ? '<span class="badge-endemic">台灣特有種</span>'
+                          : ''
+                      }
+                    </div>
+                    <div class="muted" style="font-size:0.8rem">${esc(
+                      [b.family_zh, b.en_name, b.status_tag].filter(Boolean).join(' · ')
+                    )}</div>
+                  </div>
+                  ${active ? ICONS.check : ''}
+                </button>`;
+              })
+              .join('')
+          : `<div style="padding:14px" class="muted">找不到「${esc(
+              state.pickerQuery.trim()
+            )}」的預設鳥種。</div>`
+      }
+    </div>
+    ${
+      qNorm.length > 0 && !hasExact
+        ? `<div style="padding:10px;border-top:2px solid var(--border);background:var(--surface-soft)">
+            <button type="button" id="btn-create-custom-sp" class="btn btn-primary" style="width:100%">＋ 一鍵新增自訂鳥種「${esc(
+              state.pickerQuery.trim()
+            )}」</button>
+          </div>`
+        : ''
+    }
+  </div>`;
+
+  container.querySelectorAll('[data-pick-sp]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.studioSpeciesId = Number(btn.getAttribute('data-pick-sp'));
+      state.pickerQuery = '';
+      state.pickerOpen = false;
+      renderStudio();
+    });
+  });
+
+  document.getElementById('btn-create-custom-sp')?.addEventListener('click', () => {
+    void createCustomSpecies(state.pickerQuery);
+  });
+}
+
+function renderStudio() {
+  const el = document.getElementById('view-studio');
+  const sp = getSpeciesById(state.studioSpeciesId);
+  const exifSummary = formatExifLine(state.exif);
+  const hasExif = Boolean(
+    state.exif.camera_model || state.exif.lens_model || exifSummary || state.exif.shot_date
+  );
+
   const quickHtml = QUICK_PICKS.map((name) => {
     const item = state.species.find((s) => s.zh_name === name);
     if (!item) return '';
@@ -490,52 +556,6 @@ function renderStudio() {
       state.studioSpeciesId === item.id ? 'active' : ''
     }">${esc(item.zh_name)}</button>`;
   }).join('');
-
-  const pickerDropdownHtml =
-    state.pickerOpen || qNorm.length > 0
-      ? `<div class="picker-dropdown">
-          <div class="picker-list">
-            ${
-              filtered.length > 0
-                ? filtered
-                    .map((b) => {
-                      const active = state.studioSpeciesId === b.id;
-                      return `<button type="button" data-pick-sp="${b.id}" class="picker-item ${
-                        active ? 'active' : ''
-                      }">
-                        <div style="min-width:0">
-                          <div class="badge-row">
-                            <strong>${esc(b.zh_name)}</strong>
-                            ${
-                              b.is_endemic === 1
-                                ? '<span class="badge-endemic">台灣特有種</span>'
-                                : ''
-                            }
-                          </div>
-                          <div class="muted" style="font-size:0.8rem">${esc(
-                            [b.family_zh, b.en_name, b.status_tag].filter(Boolean).join(' · ')
-                          )}</div>
-                        </div>
-                        ${active ? ICONS.check : ''}
-                      </button>`;
-                    })
-                    .join('')
-                : `<div style="padding:14px" class="muted">找不到「${esc(
-                    state.pickerQuery.trim()
-                  )}」的預設鳥種。</div>`
-            }
-          </div>
-          ${
-            qNorm.length > 0 && !hasExact
-              ? `<div style="padding:10px;border-top:2px solid var(--border);background:var(--surface-soft)">
-                  <button type="button" id="btn-create-custom-sp" class="btn btn-primary" style="width:100%">＋ 一鍵新增自訂鳥種「${esc(
-                    state.pickerQuery.trim()
-                  )}」</button>
-                </div>`
-              : ''
-          }
-        </div>`
-      : '';
 
   const templateHtml = TEMPLATE_OPTIONS.map(
     (opt) =>
@@ -627,7 +647,7 @@ function renderStudio() {
         <div class="muted" style="font-size:0.84rem;margin-bottom:6px;font-weight:700">常見快選：</div>
         <div class="chip-group">${quickHtml}</div>
       </div>
-      ${pickerDropdownHtml}
+      <div id="bird-picker-results"></div>
     </section>
 
     <section class="card">
@@ -740,18 +760,28 @@ function renderStudio() {
 
   const birdSearch = document.getElementById('bird-search');
   if (birdSearch) {
-    birdSearch.addEventListener('input', (e) => {
-      const pos = e.target.selectionStart;
-      state.pickerQuery = e.target.value;
+    let composing = false;
+    const syncBirdSearch = () => {
+      state.pickerQuery = birdSearch.value;
       state.pickerOpen = true;
-      renderStudio();
-      const again = document.getElementById('bird-search');
-      if (again) {
-        again.focus();
-        try {
-          again.setSelectionRange(pos, pos);
-        } catch {}
+      renderStudioPickerResults();
+    };
+    birdSearch.addEventListener('focus', () => {
+      if (!state.pickerOpen) {
+        state.pickerOpen = true;
+        renderStudioPickerResults();
       }
+    });
+    birdSearch.addEventListener('compositionstart', () => {
+      composing = true;
+    });
+    birdSearch.addEventListener('compositionend', () => {
+      composing = false;
+      syncBirdSearch();
+    });
+    birdSearch.addEventListener('input', (e) => {
+      if (composing || e.isComposing) return;
+      syncBirdSearch();
     });
   }
 
@@ -764,9 +794,7 @@ function renderStudio() {
     });
   });
 
-  document.getElementById('btn-create-custom-sp')?.addEventListener('click', () => {
-    void createCustomSpecies(state.pickerQuery);
-  });
+  renderStudioPickerResults();
 
   el.querySelectorAll('[data-tpl]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -828,14 +856,12 @@ function renderStudio() {
   }
 }
 
-function renderAtlas() {
-  const el = document.getElementById('view-atlas');
-  const { enriched, summary } = computeStats();
-  const pct =
-    summary.endemic_total > 0
-      ? Math.min(100, Math.round((summary.endemic_collected / summary.endemic_total) * 100))
-      : 0;
+function renderAtlasResults() {
+  const countEl = document.getElementById('atlas-result-count');
+  const container = document.getElementById('atlas-results');
+  if (!container) return;
 
+  const { enriched } = computeStats();
   const qNorm = normalizeText(state.atlasSearch);
   const filtered = enriched.filter((item) => {
     if (state.onlyCollected && item.photo_count === 0) return false;
@@ -872,6 +898,93 @@ function renderAtlas() {
 
   const visible = filtered.slice(0, state.visibleCount);
   const remaining = Math.max(0, filtered.length - visible.length);
+
+  if (countEl) {
+    countEl.innerHTML = `目前符合：共 <strong style="color:var(--forest)">${filtered.length}</strong> 種${
+      remaining > 0 ? `（先顯示前 ${visible.length} 種）` : ''
+    }`;
+  }
+
+  container.innerHTML =
+    filtered.length === 0
+      ? `<div class="card" style="text-align:center;padding:36px 18px;border-style:dashed">
+          <p style="margin:0 0 6px;font-weight:700;font-size:1.1rem">目前沒有符合條件的鳥種</p>
+          <p class="muted" style="margin:0;font-size:0.94rem">試著切換篩選分類，或點「做圖卡」收錄第一張野鳥照片！</p>
+        </div>`
+      : `<div class="species-grid">
+          ${visible
+            .map(
+              (sp) =>
+                `<button type="button" data-open-sp="${sp.id}" class="species-card ${
+                  sp.photo_count > 0 ? 'collected' : ''
+                }">
+                  <div class="species-thumb">
+                    ${
+                      sp.cover_thumb
+                        ? `<img src="${sp.cover_thumb}" alt="${esc(sp.zh_name)}" loading="lazy" />`
+                        : `<div class="thumb-placeholder">${ICONS.bird}<span>尚未拍到</span></div>`
+                    }
+                    ${
+                      sp.is_endemic === 1
+                        ? '<span class="badge-endemic thumb-tag-tl">台灣特有種</span>'
+                        : ''
+                    }
+                    ${
+                      sp.photo_count > 0
+                        ? `<span class="thumb-tag-br">${sp.photo_count} 張</span>`
+                        : ''
+                    }
+                  </div>
+                  <div class="species-body">
+                    <h3 class="species-name serif">${esc(sp.zh_name)}</h3>
+                    <p class="species-sub">${esc(
+                      [sp.family_zh, sp.en_name].filter(Boolean).join(' · ')
+                    )}</p>
+                    <div class="species-meta">
+                      <span>${esc(sp.status_tag)}</span>
+                      ${
+                        sp.latest_shot_date
+                          ? `<span>最近：${esc(sp.latest_shot_date)}</span>`
+                          : ''
+                      }
+                    </div>
+                  </div>
+                </button>`
+            )
+            .join('')}
+        </div>
+        ${
+          remaining > 0
+            ? `<div class="center-action">
+                <button type="button" id="btn-load-more" class="btn btn-outline-forest btn-lg">
+                  ${ICONS.chevronDown}<span>顯示更多鳥種（還有 ${remaining} 種）</span>
+                </button>
+              </div>`
+            : ''
+        }`;
+
+  document.getElementById('btn-load-more')?.addEventListener('click', () => {
+    state.visibleCount += PAGE_BATCH_SIZE;
+    renderAtlasResults();
+  });
+
+  container.querySelectorAll('[data-open-sp]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.selectedSpeciesId = Number(btn.getAttribute('data-open-sp'));
+      state.confirmDeleteId = null;
+      renderAll();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+}
+
+function renderAtlas() {
+  const el = document.getElementById('view-atlas');
+  const { summary } = computeStats();
+  const pct =
+    summary.endemic_total > 0
+      ? Math.min(100, Math.round((summary.endemic_collected / summary.endemic_total) * 100))
+      : 0;
 
   const filters = [
     { id: 'all', label: '全部' },
@@ -929,71 +1042,10 @@ function renderAtlas() {
           state.atlasSearch
         )}" placeholder="在圖鑑中搜尋鳥名、俗名、科別..." class="input input-search" />
       </div>
-      <div class="muted" style="font-size:0.88rem">
-        目前符合：共 <strong style="color:var(--forest)">${filtered.length}</strong> 種${
-          remaining > 0 ? `（先顯示前 ${visible.length} 種）` : ''
-        }
-      </div>
+      <div id="atlas-result-count" class="muted" style="font-size:0.88rem"></div>
     </section>
 
-    ${
-      filtered.length === 0
-        ? `<div class="card" style="text-align:center;padding:36px 18px;border-style:dashed">
-            <p style="margin:0 0 6px;font-weight:700;font-size:1.1rem">目前沒有符合條件的鳥種</p>
-            <p class="muted" style="margin:0;font-size:0.94rem">試著切換篩選分類，或點「做圖卡」收錄第一張野鳥照片！</p>
-          </div>`
-        : `<div class="species-grid">
-            ${visible
-              .map(
-                (sp) =>
-                  `<button type="button" data-open-sp="${sp.id}" class="species-card ${
-                    sp.photo_count > 0 ? 'collected' : ''
-                  }">
-                    <div class="species-thumb">
-                      ${
-                        sp.cover_thumb
-                          ? `<img src="${sp.cover_thumb}" alt="${esc(sp.zh_name)}" loading="lazy" />`
-                          : `<div class="thumb-placeholder">${ICONS.bird}<span>尚未拍到</span></div>`
-                      }
-                      ${
-                        sp.is_endemic === 1
-                          ? '<span class="badge-endemic thumb-tag-tl">台灣特有種</span>'
-                          : ''
-                      }
-                      ${
-                        sp.photo_count > 0
-                          ? `<span class="thumb-tag-br">${sp.photo_count} 張</span>`
-                          : ''
-                      }
-                    </div>
-                    <div class="species-body">
-                      <h3 class="species-name serif">${esc(sp.zh_name)}</h3>
-                      <p class="species-sub">${esc(
-                        [sp.family_zh, sp.en_name].filter(Boolean).join(' · ')
-                      )}</p>
-                      <div class="species-meta">
-                        <span>${esc(sp.status_tag)}</span>
-                        ${
-                          sp.latest_shot_date
-                            ? `<span>最近：${esc(sp.latest_shot_date)}</span>`
-                            : ''
-                        }
-                      </div>
-                    </div>
-                  </button>`
-              )
-              .join('')}
-          </div>
-          ${
-            remaining > 0
-              ? `<div class="center-action">
-                  <button type="button" id="btn-load-more" class="btn btn-outline-forest btn-lg">
-                    ${ICONS.chevronDown}<span>顯示更多鳥種（還有 ${remaining} 種）</span>
-                  </button>
-                </div>`
-              : ''
-          }`
-    }
+    <div id="atlas-results" class="stack"></div>
   `;
 
   el.querySelectorAll('[data-filter]').forEach((btn) => {
@@ -1010,36 +1062,28 @@ function renderAtlas() {
     renderAtlas();
   });
 
-  document.getElementById('btn-load-more')?.addEventListener('click', () => {
-    state.visibleCount += PAGE_BATCH_SIZE;
-    renderAtlas();
-  });
-
   const search = document.getElementById('atlas-search');
   if (search) {
-    search.addEventListener('input', (e) => {
-      const pos = e.target.selectionStart;
-      state.atlasSearch = e.target.value;
+    let composing = false;
+    const syncAtlasSearch = () => {
+      state.atlasSearch = search.value;
       state.visibleCount = PAGE_BATCH_SIZE;
-      renderAtlas();
-      const again = document.getElementById('atlas-search');
-      if (again) {
-        again.focus();
-        try {
-          again.setSelectionRange(pos, pos);
-        } catch {}
-      }
+      renderAtlasResults();
+    };
+    search.addEventListener('compositionstart', () => {
+      composing = true;
+    });
+    search.addEventListener('compositionend', () => {
+      composing = false;
+      syncAtlasSearch();
+    });
+    search.addEventListener('input', (e) => {
+      if (composing || e.isComposing) return;
+      syncAtlasSearch();
     });
   }
 
-  el.querySelectorAll('[data-open-sp]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.selectedSpeciesId = Number(btn.getAttribute('data-open-sp'));
-      state.confirmDeleteId = null;
-      renderAll();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    });
-  });
+  renderAtlasResults();
 }
 
 function renderDetail() {
