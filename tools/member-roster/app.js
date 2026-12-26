@@ -1,3 +1,5 @@
+import { recognizeDocumentImage } from './ocr.js';
+import { parseSmartText } from './parser.js';
 import { initPWA } from './pwa.js';
 import {
   createRecord,
@@ -35,6 +37,15 @@ let lastDeleted = null; // { record, index }
 let undoTimer = null;
 let infoTimer = null;
 let pwaCtrl = null;
+
+// Scan & Smart Paste state
+let scanDocType = 'passport';
+let scanFile = null;
+let scanRotation = 0;
+let scanPreviewUrl = null;
+let scanParsed = null;
+let scanBusy = false;
+let pasteParsed = null;
 
 // Elements
 const els = {
@@ -109,6 +120,44 @@ const els = {
   importJsonInput: document.getElementById('import-json-input'),
   clearAllBtn: document.getElementById('clear-all-btn'),
   backupFeedback: document.getElementById('backup-feedback'),
+
+  // Scan Dialog
+  openScanBtn: document.getElementById('open-scan-btn'),
+  scanDialog: document.getElementById('scan-dialog'),
+  scanDoctypeGroup: document.getElementById('scan-doctype-group'),
+  scanTip: document.getElementById('scan-tip'),
+  scanDropzone: document.getElementById('scan-dropzone'),
+  scanCameraInput: document.getElementById('scan-camera-input'),
+  scanFileInput: document.getElementById('scan-file-input'),
+  scanPreviewWrap: document.getElementById('scan-preview-wrap'),
+  scanPreviewImg: document.getElementById('scan-preview-img'),
+  scanRotateBtn: document.getElementById('scan-rotate-btn'),
+  scanRescanBtn: document.getElementById('scan-rescan-btn'),
+  scanRotLabel: document.getElementById('scan-rot-label'),
+  scanProgress: document.getElementById('scan-progress'),
+  scanProgressText: document.getElementById('scan-progress-text'),
+  scanProgressPct: document.getElementById('scan-progress-pct'),
+  scanProgressBar: document.getElementById('scan-progress-bar'),
+  scanError: document.getElementById('scan-error'),
+  scanResult: document.getElementById('scan-result'),
+  scanBadges: document.getElementById('scan-badges'),
+  scanParsedGrid: document.getElementById('scan-parsed-grid'),
+  scanRawText: document.getElementById('scan-raw-text'),
+  scanOverwriteRow: document.getElementById('scan-overwrite-row'),
+  scanOverwriteCheck: document.getElementById('scan-overwrite-check'),
+  scanApplyBtn: document.getElementById('scan-apply-btn'),
+
+  // Smart Paste Dialog
+  openPasteBtn: document.getElementById('open-paste-btn'),
+  pasteDialog: document.getElementById('paste-dialog'),
+  pasteClipboardBtn: document.getElementById('paste-clipboard-btn'),
+  pasteClearBtn: document.getElementById('paste-clear-btn'),
+  pasteTextarea: document.getElementById('paste-textarea'),
+  pasteResult: document.getElementById('paste-result'),
+  pasteBadges: document.getElementById('paste-badges'),
+  pasteParsedGrid: document.getElementById('paste-parsed-grid'),
+  pasteOverwriteCheck: document.getElementById('paste-overwrite-check'),
+  pasteApplyBtn: document.getElementById('paste-apply-btn'),
 };
 
 function persist() {
@@ -772,8 +821,349 @@ els.updateReloadBtn.addEventListener('click', () => {
   pwaCtrl?.applyUpdate();
 });
 
+// ===== Quick Fill: Apply Parsed Fields, Local OCR Scan & Smart Paste =====
+const PARSED_FIELD_LABELS = [
+  ['name', '姓名', false],
+  ['gender', '性別', false],
+  ['phone', '聯絡電話', true],
+  ['nationalId', '身分證字號', true],
+  ['birthDate', '出生年月日', true],
+  ['passportNo', '護照號碼', true],
+  ['englishName', '英文姓名', true],
+  ['note', '備註', false],
+];
+
+function renderParsedPreview(result, containerEl, gridEl, badgesEl) {
+  if (!result || result.matchedKeys.length === 0) {
+    containerEl.hidden = false;
+    badgesEl.innerHTML = '';
+    gridEl.innerHTML =
+      '<p class="parsed-empty">未偵測到可自動填入的欄位，可試著旋轉圖片、拍清楚一點，或於表單手動微調。</p>';
+    return false;
+  }
+
+  containerEl.hidden = false;
+  badgesEl.innerHTML = (result.badges || [])
+    .map((b) => {
+      const warn = b.includes('核對') ? ' is-warn' : '';
+      return `<span class="parsed-badge${warn}">${escapeHtml(b)}</span>`;
+    })
+    .join('');
+
+  gridEl.innerHTML = PARSED_FIELD_LABELS.filter(([key]) => Boolean(result.fields[key]))
+    .map(
+      ([key, label, mono]) =>
+        `<div class="parsed-chip">
+          <span class="parsed-chip-label">${escapeHtml(label)}</span>
+          <span class="parsed-chip-val${mono ? ' mono' : ''}">${escapeHtml(result.fields[key])}</span>
+        </div>`
+    )
+    .join('');
+
+  return true;
+}
+
+function applyParsedFields(fields, { overwriteExisting = false } = {}) {
+  if (!fields || typeof fields !== 'object') return 0;
+  let filledCount = 0;
+
+  const applyInput = (inputEl, value) => {
+    const clean = String(value ?? '').trim();
+    if (!clean) return;
+    if (!overwriteExisting && inputEl.value.trim() !== '') return;
+    inputEl.value = clean;
+    filledCount += 1;
+  };
+
+  applyInput(els.nameInput, fields.name);
+  if (fields.gender && (overwriteExisting || !selectedGender)) {
+    setGender(fields.gender);
+    filledCount += 1;
+  }
+  applyInput(els.phoneInput, fields.phone);
+  applyInput(els.nationalIdInput, fields.nationalId);
+  applyInput(els.birthDateInput, fields.birthDate);
+  applyInput(els.passportInput, fields.passportNo);
+  applyInput(els.englishNameInput, fields.englishName);
+  applyInput(els.noteInput, fields.note);
+
+  if (
+    (els.englishNameInput.value.trim() || els.noteInput.value.trim()) &&
+    !state.showExtended
+  ) {
+    setExtendedOpen(true, true);
+  }
+
+  els.formError.hidden = true;
+  updateLiveValidation();
+  return filledCount;
+}
+
+function clearScanPreviewUrl() {
+  if (scanPreviewUrl) {
+    URL.revokeObjectURL(scanPreviewUrl);
+    scanPreviewUrl = null;
+  }
+}
+
+function updateScanDocTypeUI() {
+  els.scanDoctypeGroup.querySelectorAll('.seg-btn').forEach((btn) => {
+    const active = btn.dataset.doctype === scanDocType;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+
+  if (scanDocType === 'passport') {
+    els.scanTip.innerHTML =
+      '請將護照<strong>底部兩行英文機讀碼（MRZ）</strong>拍清楚且保持水平，可自動抓護照號碼、英文名、生日、性別與身分證字號。';
+  } else {
+    els.scanTip.innerHTML =
+      '適用<strong>台灣身分證或中文證件照片</strong>（自動將民國年轉西元年並抓出身分證與性別；中文姓名若反光請核對微調）。';
+  }
+}
+
+function setScanBusy(isBusy) {
+  scanBusy = isBusy;
+  els.scanRotateBtn.disabled = isBusy;
+  els.scanRescanBtn.disabled = isBusy;
+  if (isBusy) {
+    els.scanApplyBtn.disabled = true;
+  }
+}
+
+async function runLocalOcr() {
+  if (!scanFile || scanBusy) return;
+  setScanBusy(true);
+  els.scanError.hidden = true;
+  els.scanResult.hidden = true;
+  els.scanOverwriteRow.hidden = true;
+  els.scanProgress.hidden = false;
+  els.scanProgressText.textContent = '準備本機辨識…';
+  els.scanProgressPct.textContent = '5%';
+  els.scanProgressBar.style.width = '5%';
+
+  try {
+    const result = await recognizeDocumentImage(scanFile, {
+      docType: scanDocType,
+      rotation: scanRotation,
+      onProgress: ({ stage, progress }) => {
+        const pct = Math.max(0, Math.min(100, Math.round((progress || 0) * 100)));
+        els.scanProgressText.textContent = stage || '辨識中…';
+        els.scanProgressPct.textContent = `${pct}%`;
+        els.scanProgressBar.style.width = `${pct}%`;
+      },
+    });
+
+    scanParsed = result;
+    els.scanRawText.textContent = result.rawText || '（無辨識文字）';
+    const hasFields = renderParsedPreview(
+      result,
+      els.scanResult,
+      els.scanParsedGrid,
+      els.scanBadges
+    );
+    els.scanOverwriteRow.hidden = !hasFields;
+    els.scanApplyBtn.disabled = !hasFields;
+  } catch (err) {
+    scanParsed = null;
+    els.scanError.textContent =
+      err?.message || '圖片辨識失敗（首次使用需連網下載本機模型，或請確認圖片清晰度）';
+    els.scanError.hidden = false;
+    els.scanApplyBtn.disabled = true;
+  } finally {
+    els.scanProgress.hidden = true;
+    setScanBusy(false);
+  }
+}
+
+function handleSelectedScanFile(file) {
+  if (!file || !file.type.startsWith('image/')) {
+    els.scanError.textContent = '請選擇圖片檔案（JPG、PNG、HEIC 等）';
+    els.scanError.hidden = false;
+    return;
+  }
+  clearScanPreviewUrl();
+  scanFile = file;
+  scanRotation = 0;
+  scanParsed = null;
+  scanPreviewUrl = URL.createObjectURL(file);
+  els.scanPreviewImg.src = scanPreviewUrl;
+  els.scanPreviewImg.style.transform = 'rotate(0deg)';
+  els.scanRotLabel.textContent = '0°';
+  els.scanPreviewWrap.hidden = false;
+  runLocalOcr();
+}
+
+function updateSmartPastePreview() {
+  const raw = els.pasteTextarea.value;
+  if (!raw.trim()) {
+    pasteParsed = null;
+    els.pasteResult.hidden = true;
+    els.pasteApplyBtn.disabled = true;
+    return;
+  }
+  pasteParsed = parseSmartText(raw, { mode: 'auto' });
+  const hasFields = renderParsedPreview(
+    pasteParsed,
+    els.pasteResult,
+    els.pasteParsedGrid,
+    els.pasteBadges
+  );
+  els.pasteApplyBtn.disabled = !hasFields;
+}
+
+els.openScanBtn.addEventListener('click', () => {
+  updateScanDocTypeUI();
+  els.scanError.hidden = true;
+  els.scanDialog.showModal();
+});
+
+els.scanDoctypeGroup.addEventListener('click', (event) => {
+  const btn = event.target.closest('.seg-btn');
+  if (!btn || scanBusy) return;
+  const nextType = btn.dataset.doctype;
+  if (nextType === scanDocType) return;
+  scanDocType = nextType;
+  updateScanDocTypeUI();
+  if (scanFile) {
+    runLocalOcr();
+  }
+});
+
+els.scanCameraInput.addEventListener('change', (event) => {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (file) handleSelectedScanFile(file);
+});
+
+els.scanFileInput.addEventListener('change', (event) => {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (file) handleSelectedScanFile(file);
+});
+
+els.scanDropzone.addEventListener('dragover', (event) => {
+  event.preventDefault();
+  els.scanDropzone.classList.add('is-dragover');
+});
+
+els.scanDropzone.addEventListener('dragleave', () => {
+  els.scanDropzone.classList.remove('is-dragover');
+});
+
+els.scanDropzone.addEventListener('drop', (event) => {
+  event.preventDefault();
+  els.scanDropzone.classList.remove('is-dragover');
+  const file = event.dataTransfer?.files?.[0];
+  if (file) handleSelectedScanFile(file);
+});
+
+els.scanDialog.addEventListener('paste', (event) => {
+  const items = event.clipboardData?.items;
+  if (!items) return;
+  for (const item of items) {
+    if (item.type && item.type.startsWith('image/')) {
+      const file = item.getAsFile();
+      if (file) {
+        event.preventDefault();
+        handleSelectedScanFile(file);
+        break;
+      }
+    }
+  }
+});
+
+els.scanRotateBtn.addEventListener('click', () => {
+  if (!scanFile || scanBusy) return;
+  scanRotation = (scanRotation + 90) % 360;
+  els.scanPreviewImg.style.transform = `rotate(${scanRotation}deg)`;
+  els.scanRotLabel.textContent = `${scanRotation}°`;
+  runLocalOcr();
+});
+
+els.scanRescanBtn.addEventListener('click', () => {
+  if (scanFile && !scanBusy) runLocalOcr();
+});
+
+els.scanApplyBtn.addEventListener('click', () => {
+  if (!scanParsed || scanParsed.matchedKeys.length === 0) return;
+  const count = applyParsedFields(scanParsed.fields, {
+    overwriteExisting: els.scanOverwriteCheck.checked,
+  });
+  els.scanDialog.close();
+  if (count > 0) {
+    showInfo(`已自動填入 ${count} 個欄位，請核對後加入名單`);
+  } else {
+    showInfo('對應欄位皆已有內容（若要覆蓋請勾選「覆蓋已填寫的欄位」）');
+  }
+  els.nameInput.focus();
+});
+
+els.scanDialog.addEventListener('close', () => {
+  if (!scanBusy) {
+    clearScanPreviewUrl();
+    scanFile = null;
+    scanParsed = null;
+    scanRotation = 0;
+    els.scanPreviewImg.removeAttribute('src');
+    els.scanPreviewWrap.hidden = true;
+    els.scanResult.hidden = true;
+    els.scanOverwriteRow.hidden = true;
+    els.scanApplyBtn.disabled = true;
+  }
+});
+
+els.openPasteBtn.addEventListener('click', () => {
+  els.pasteDialog.showModal();
+  updateSmartPastePreview();
+  setTimeout(() => els.pasteTextarea.focus(), 30);
+});
+
+els.pasteTextarea.addEventListener('input', updateSmartPastePreview);
+
+els.pasteClipboardBtn.addEventListener('click', async () => {
+  try {
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      const text = await navigator.clipboard.readText();
+      if (text) {
+        els.pasteTextarea.value = text;
+        updateSmartPastePreview();
+        return;
+      }
+    }
+    showInfo('剪貼簿是空的，或請直接長按輸入框貼上');
+  } catch {
+    showInfo('瀏覽器未開放自動讀取剪貼簿，請直接於下方框內貼上');
+    els.pasteTextarea.focus();
+  }
+});
+
+els.pasteClearBtn.addEventListener('click', () => {
+  els.pasteTextarea.value = '';
+  updateSmartPastePreview();
+  els.pasteTextarea.focus();
+});
+
+els.pasteApplyBtn.addEventListener('click', () => {
+  if (!pasteParsed || pasteParsed.matchedKeys.length === 0) return;
+  const count = applyParsedFields(pasteParsed.fields, {
+    overwriteExisting: els.pasteOverwriteCheck.checked,
+  });
+  els.pasteTextarea.value = '';
+  pasteParsed = null;
+  els.pasteResult.hidden = true;
+  els.pasteApplyBtn.disabled = true;
+  els.pasteDialog.close();
+  if (count > 0) {
+    showInfo(`已智慧填入 ${count} 個欄位，請核對後加入名單`);
+  } else {
+    showInfo('對應欄位皆已有內容（若要覆蓋請勾選「覆蓋已填寫的欄位」）');
+  }
+  els.nameInput.focus();
+});
+
 // Close modal on backdrop click
-for (const dialog of [els.backupDialog, els.confirmDialog]) {
+for (const dialog of [els.backupDialog, els.confirmDialog, els.scanDialog, els.pasteDialog]) {
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) dialog.close();
   });

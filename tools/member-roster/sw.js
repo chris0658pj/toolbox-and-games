@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'member-roster-standalone-';
-const CACHE_NAME = `${CACHE_PREFIX}v1`;
+const CACHE_NAME = `${CACHE_PREFIX}v2`;
 
 const PRECACHE_ASSETS = [
   './',
@@ -8,6 +8,8 @@ const PRECACHE_ASSETS = [
   './styles.css',
   './app.js',
   './validators.js',
+  './parser.js',
+  './ocr.js',
   './xlsx.js',
   './storage.js',
   './pwa.js',

@@ -94,6 +94,15 @@
             <span class="mode-badge" id="edit-mode-badge" hidden>編輯中</span>
           </div>
 
+          <div class="quick-fill-bar" aria-label="快速自動填入">
+            <button type="button" class="quick-fill-btn quick-fill-primary" id="open-scan-btn">
+              📷 拍照／掃描證件
+            </button>
+            <button type="button" class="quick-fill-btn" id="open-paste-btn">
+              📋 智慧貼上
+            </button>
+          </div>
+
           <form id="member-form" novalidate>
             <!-- Core 4 Fields -->
             <div class="field-group">
@@ -376,6 +385,153 @@
           </button>
 
           <p class="modal-feedback" id="backup-feedback" role="status"></p>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Scan Document Dialog (Local Browser OCR) -->
+    <dialog id="scan-dialog" class="modal modal-wide">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2>📷 本機拍照／掃描證件</h2>
+          <button type="button" class="modal-close" data-close-dialog="scan-dialog" aria-label="關閉">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="privacy-card privacy-compact">
+            <strong>🔒 100% 純本機運算・圖片絕不上傳</strong>
+            <p>所有圖片都在你的裝置瀏覽器內辨識（首次辨識需下載語言模型並快取，之後可離線使用）。</p>
+          </div>
+
+          <div class="field">
+            <span class="field-label" id="scan-doctype-label">證件類型</span>
+            <div
+              class="segmented segmented-2"
+              id="scan-doctype-group"
+              role="group"
+              aria-labelledby="scan-doctype-label"
+            >
+              <button type="button" class="seg-btn is-active" data-doctype="passport" aria-pressed="true">
+                🛂 護照資料頁（推薦）
+              </button>
+              <button type="button" class="seg-btn" data-doctype="idcard" aria-pressed="false">
+                🪪 台灣身分證／中文圖
+              </button>
+            </div>
+            <p class="scan-tip" id="scan-tip">
+              請將護照<strong>底部兩行英文機讀碼（MRZ）</strong>拍清楚且保持水平，可自動抓護照號碼、英文名、生日、性別與身分證字號。
+            </p>
+          </div>
+
+          <div class="scan-dropzone" id="scan-dropzone">
+            <div class="scan-upload-actions">
+              <label class="btn btn-primary file-btn" for="scan-camera-input">
+                📸 立即拍照
+              </label>
+              <input id="scan-camera-input" type="file" accept="image/*" capture="environment" hidden />
+
+              <label class="btn btn-soft file-btn" for="scan-file-input">
+                🖼️ 上傳圖片
+              </label>
+              <input id="scan-file-input" type="file" accept="image/*" hidden />
+            </div>
+            <p class="scan-drop-hint">也可將圖片拖曳到此處，或直接按 <kbd>⌘V</kbd> / <kbd>Ctrl+V</kbd> 貼上截圖</p>
+          </div>
+
+          <div class="scan-preview-wrap" id="scan-preview-wrap" hidden>
+            <div class="scan-preview-box">
+              <img id="scan-preview-img" alt="已選擇的證件圖片預覽" />
+            </div>
+            <div class="scan-preview-tools">
+              <button type="button" class="btn btn-soft btn-sm" id="scan-rotate-btn">
+                ↻ 旋轉 90°
+              </button>
+              <button type="button" class="btn btn-soft btn-sm" id="scan-rescan-btn">
+                🔄 重新辨識
+              </button>
+              <span class="scan-rot-label" id="scan-rot-label">0°</span>
+            </div>
+          </div>
+
+          <div class="scan-progress" id="scan-progress" hidden>
+            <div class="scan-progress-head">
+              <span id="scan-progress-text">正在準備本機辨識…</span>
+              <span id="scan-progress-pct">0%</span>
+            </div>
+            <div class="scan-progress-track">
+              <div class="scan-progress-bar" id="scan-progress-bar" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <p class="form-error" id="scan-error" role="alert" hidden></p>
+
+          <div class="parsed-result" id="scan-result" hidden>
+            <div class="parsed-result-head">
+              <strong>辨識結果預覽</strong>
+              <div class="parsed-badges" id="scan-badges"></div>
+            </div>
+            <div class="parsed-grid" id="scan-parsed-grid"></div>
+            <details class="raw-ocr-details" id="scan-raw-details">
+              <summary>查看辨識原文（除錯／核對用）</summary>
+              <pre id="scan-raw-text"></pre>
+            </details>
+          </div>
+
+          <label class="checkbox-row" id="scan-overwrite-row" hidden>
+            <input type="checkbox" id="scan-overwrite-check" />
+            <span>覆蓋表單中已填寫的欄位（預設僅補填空白欄位，方便先掃護照再補掃身分證）</span>
+          </label>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-soft" data-close-dialog="scan-dialog">關閉</button>
+          <button type="button" class="btn btn-primary" id="scan-apply-btn" disabled>✓ 套用到表單</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Smart Paste Dialog -->
+    <dialog id="paste-dialog" class="modal modal-wide">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2>📋 智慧貼上自動分欄</h2>
+          <button type="button" class="modal-close" data-close-dialog="paste-dialog" aria-label="關閉">✕</button>
+        </div>
+        <div class="modal-body">
+          <p class="paste-lead">
+            把 LINE 報名訊息、iPhone 相簿「原況文字」複製的證件文字，或護照機讀碼整段貼在下方，純本機即時拆成各欄位（支援民國年自動轉西元年）。
+          </p>
+
+          <div class="paste-tools">
+            <button type="button" class="btn btn-soft btn-sm" id="paste-clipboard-btn">
+              📥 從剪貼簿貼上
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" id="paste-clear-btn">
+              清除文字
+            </button>
+          </div>
+
+          <textarea
+            id="paste-textarea"
+            class="paste-textarea"
+            rows="6"
+            placeholder="例如：&#10;王小明 男 0912-345-678&#10;身分證 A123456789 民國82年5月18日&#10;護照 312345678 備註：素食"
+          ></textarea>
+
+          <div class="parsed-result" id="paste-result" hidden>
+            <div class="parsed-result-head">
+              <strong>即時解析結果</strong>
+              <div class="parsed-badges" id="paste-badges"></div>
+            </div>
+            <div class="parsed-grid" id="paste-parsed-grid"></div>
+          </div>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="paste-overwrite-check" />
+            <span>覆蓋表單中已填寫的欄位（預設僅補填空白欄位）</span>
+          </label>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-soft" data-close-dialog="paste-dialog">取消</button>
+          <button type="button" class="btn btn-primary" id="paste-apply-btn" disabled>✓ 套用到表單</button>
         </div>
       </div>
     </dialog>

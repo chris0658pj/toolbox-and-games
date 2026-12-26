@@ -1,7 +1,7 @@
 {
   "name": "名單建檔與 Excel 匯出",
   "short_name": "名單建檔",
-  "description": "純本機離線名單輸入工具：支援姓名、性別、護照號碼、身分證字號、出生年月日與聯絡電話（另有選填英文姓名與備註），一鍵匯出標準 Excel (.xlsx)",
+  "description": "純本機離線名單輸入工具：支援本機拍照／上傳證件 OCR 與智慧貼上自動分欄，一鍵匯出標準 Excel (.xlsx)",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
