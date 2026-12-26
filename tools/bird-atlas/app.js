@@ -13,7 +13,7 @@ import {
 } from './canvas.js';
 import { emptyExif, formatExifLine, parseJpegExif } from './exif.js';
 import { initPWA } from './pwa.js';
-import { dbDelete, dbGetAll, dbPut, isMemoryOnly, openAtlasDB } from './storage.js';
+import { dbClear, dbDelete, dbGetAll, dbPut, isMemoryOnly, openAtlasDB } from './storage.js';
 
 const PAGE_BATCH_SIZE = 60;
 
@@ -30,6 +30,8 @@ const ICONS = {
     '<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
   download:
     '<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+  importIcon:
+    '<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
   share:
     '<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>',
   sliders:
@@ -110,8 +112,12 @@ const state = {
   visibleCount: PAGE_BATCH_SIZE,
   // Detail
   confirmDeleteId: null,
-  // Settings
+  // Settings & Transfer
   settingsSavedMsg: '',
+  transferBusy: false,
+  transferStatus: '',
+  transferError: '',
+  pendingImport: null, // { filename, exportedAt, totalPhotos, speciesCount, hasImages, payload }
 };
 
 function getSpeciesById(id) {
@@ -1265,11 +1271,440 @@ function renderDetail() {
   });
 }
 
+function formatBytes(bytes) {
+  if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function estimateAtlasBackupBytes() {
+  let bytes = 4096;
+  for (const p of state.photos) {
+    bytes += (p.card_data_url ? p.card_data_url.length : 0) + (p.thumb_data_url ? p.thumb_data_url.length : 0) + 512;
+  }
+  return bytes;
+}
+
+function buildFullBackupPayload() {
+  const speciesById = new Map(state.species.map((s) => [s.id, s]));
+  const baseIds = new Set(BASE_SPECIES.map((s) => s.id));
+  const customSpecies = state.species.filter((s) => !baseIds.has(s.id));
+
+  return {
+    app: 'dad-bird-atlas',
+    format: 'dad-bird-atlas-full-backup',
+    version: 2,
+    checklist: 'TWBF-2026-0820',
+    exported_at: new Date().toISOString(),
+    settings: { ...state.settings },
+    custom_species: customSpecies,
+    photos: state.photos.map((p) => {
+      const sp = speciesById.get(p.species_id);
+      return {
+        species_id: p.species_id,
+        species_zh_name: sp ? sp.zh_name : '',
+        species_scientific_name: sp ? sp.scientific_name : '',
+        species_en_name: sp ? sp.en_name : '',
+        species_family_zh: sp ? sp.family_zh : '',
+        species_status_tag: sp ? sp.status_tag : '留鳥',
+        species_is_endemic: sp ? sp.is_endemic : 0,
+        card_data_url: p.card_data_url || '',
+        thumb_data_url: p.thumb_data_url || '',
+        is_cover: p.is_cover ? 1 : 0,
+        shot_date: p.shot_date || '',
+        location_name: p.location_name || '',
+        latitude: p.latitude ?? null,
+        longitude: p.longitude ?? null,
+        camera_model: p.camera_model || '',
+        lens_model: p.lens_model || '',
+        focal_length: p.focal_length || '',
+        aperture: p.aperture || '',
+        shutter_speed: p.shutter_speed || '',
+        iso: p.iso || '',
+        template_used: p.template_used || 'gallery_white',
+        notes: p.notes || '',
+        created_at: p.created_at || new Date().toISOString(),
+      };
+    }),
+  };
+}
+
+function photoFingerprint(speciesId, p) {
+  const card = String(p.card_data_url || '');
+  const head = card.slice(0, 64);
+  const tail = card.slice(-64);
+  return `${speciesId}|${p.created_at || ''}|${p.shot_date || ''}|${p.location_name || ''}|${card.length}|${head}|${tail}`;
+}
+
+async function exportFullAtlas(mode) {
+  state.transferError = '';
+  state.transferStatus = '';
+  state.transferBusy = true;
+  renderSettings();
+
+  try {
+    const payload = buildFullBackupPayload();
+    const jsonText = JSON.stringify(payload);
+    const blob = new Blob([jsonText], { type: 'application/json' });
+    const filename = `爸爸的野鳥圖鑑_完整備份_${todayISO()}.json`;
+
+    if (mode === 'share' && navigator.share && navigator.canShare) {
+      const shareFile = new File([blob], filename, { type: 'application/json' });
+      if (navigator.canShare({ files: [shareFile] })) {
+        try {
+          await navigator.share({
+            files: [shareFile],
+            title: '爸爸的野鳥圖鑑完整備份',
+            text: `共 ${payload.photos.length} 張鳥類圖卡，可在手機或電腦的「設定 → 輸入圖鑑」還原。`,
+          });
+          state.transferStatus = `已開啟分享視窗傳送「${filename}」（共 ${payload.photos.length} 張圖卡，約 ${formatBytes(blob.size)}）！`;
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') {
+            state.transferStatus = '已取消分享。您也可以點「下載完整圖鑑檔」直接存檔。';
+            return;
+          }
+        }
+      }
+    }
+
+    triggerDownload(blob, filename);
+    state.transferStatus = `已輸出「${filename}」（含 ${payload.photos.length} 張圖卡，約 ${formatBytes(blob.size)}）！把這個檔案用 LINE、AirDrop 或隨身碟傳到另一台裝置，再按「輸入圖鑑」即可轉移。`;
+  } catch {
+    state.transferError = '輸出圖鑑失敗，請再試一次。';
+  } finally {
+    state.transferBusy = false;
+    renderSettings();
+  }
+}
+
+function inspectImportFile(file) {
+  if (!file) return;
+  state.transferError = '';
+  state.transferStatus = '';
+  state.pendingImport = null;
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || ''));
+      if (!parsed || parsed.app !== 'dad-bird-atlas' || !Array.isArray(parsed.photos)) {
+        state.transferError = '這不是「爸爸的野鳥圖鑑」的備份檔，請確認檔案有沒有選錯。';
+        renderSettings();
+        return;
+      }
+
+      const validPhotos = parsed.photos.filter((p) => p && typeof p.card_data_url === 'string' && p.card_data_url.startsWith('data:image/'));
+      const totalListed = parsed.photos.length;
+      if (totalListed > 0 && validPhotos.length === 0) {
+        state.transferError = '這個檔案是舊版「純文字紀錄備份」，裡面沒有包含圖卡照片；請改用新版「輸出完整圖鑑」產生的檔案來轉移。';
+        renderSettings();
+        return;
+      }
+
+      const speciesKeys = new Set();
+      for (const p of validPhotos) {
+        speciesKeys.add(p.species_zh_name || p.species_scientific_name || String(p.species_id));
+      }
+
+      const exportedDate = parsed.exported_at
+        ? new Date(parsed.exported_at).toLocaleString('zh-TW', { hour12: false })
+        : '未知時間';
+
+      state.pendingImport = {
+        filename: file.name,
+        exportedAt: exportedDate,
+        totalPhotos: validPhotos.length,
+        speciesCount: speciesKeys.size,
+        photographerName: parsed.settings?.photographer_name || '',
+        payload: parsed,
+      };
+      renderSettings();
+    } catch {
+      state.transferError = '無法讀取這個備份檔（檔案可能損毀或不是 JSON 格式）。';
+      renderSettings();
+    }
+  };
+  reader.onerror = () => {
+    state.transferError = '讀取檔案失敗，請再試一次。';
+    renderSettings();
+  };
+  reader.readAsText(file, 'utf-8');
+}
+
+async function applyPendingImport(mode) {
+  if (!state.pendingImport) return;
+  const { payload } = state.pendingImport;
+  state.transferError = '';
+  state.transferStatus = '';
+  state.transferBusy = true;
+  renderSettings();
+
+  try {
+    if (mode === 'replace') {
+      await Promise.all([dbClear('photos'), dbClear('custom_species')]);
+      state.photos = [];
+      state.species = BASE_SPECIES.slice();
+    }
+
+    const oldSpeciesMap = new Map();
+    if (Array.isArray(payload.species)) {
+      for (const s of payload.species) {
+        if (s && s.id != null) oldSpeciesMap.set(Number(s.id), s);
+      }
+    }
+    if (Array.isArray(payload.custom_species)) {
+      for (const cs of payload.custom_species) {
+        if (cs && cs.id != null) oldSpeciesMap.set(Number(cs.id), cs);
+      }
+    }
+
+    async function resolveTargetSpeciesId(photoRec) {
+      const refSp = oldSpeciesMap.get(Number(photoRec.species_id));
+      const zhName = String(photoRec.species_zh_name || refSp?.zh_name || '').trim();
+      const sciName = String(photoRec.species_scientific_name || refSp?.scientific_name || '').trim();
+
+      if (sciName) {
+        const bySci = state.species.find(
+          (s) => s.scientific_name && s.scientific_name.toLowerCase() === sciName.toLowerCase()
+        );
+        if (bySci) return bySci.id;
+      }
+      if (zhName) {
+        const norm = normalizeText(zhName);
+        const byZh = state.species.find((s) => normalizeText(s.zh_name) === norm);
+        if (byZh) return byZh.id;
+      }
+      if (photoRec.species_id != null) {
+        const byId = state.species.find((s) => s.id === Number(photoRec.species_id));
+        if (byId && (!zhName || normalizeText(byId.zh_name) === normalizeText(zhName))) {
+          return byId.id;
+        }
+      }
+
+      const finalZh = zhName || `匯入鳥種 #${photoRec.species_id || Date.now()}`;
+      const maxId = state.species.reduce((m, s) => Math.max(m, s.id), 703);
+      const created = {
+        id: maxId + 1,
+        zh_name: finalZh,
+        en_name: String(photoRec.species_en_name || refSp?.en_name || '').trim(),
+        scientific_name: sciName,
+        family_zh: String(photoRec.species_family_zh || refSp?.family_zh || '自訂鳥種').trim(),
+        status_tag: String(photoRec.species_status_tag || refSp?.status_tag || '留鳥').trim(),
+        is_endemic: photoRec.species_is_endemic ? 1 : 0,
+      };
+      await dbPut('custom_species', created);
+      state.species.push(created);
+      return created.id;
+    }
+
+    // Restore custom species declared in backup
+    if (Array.isArray(payload.custom_species)) {
+      for (const cs of payload.custom_species) {
+        if (!cs || !cs.zh_name) continue;
+        const norm = normalizeText(cs.zh_name);
+        const exists = state.species.some((s) => normalizeText(s.zh_name) === norm);
+        if (!exists) {
+          const maxId = state.species.reduce((m, s) => Math.max(m, s.id), 703);
+          const created = {
+            id: maxId + 1,
+            zh_name: String(cs.zh_name).trim(),
+            en_name: String(cs.en_name || '').trim(),
+            scientific_name: String(cs.scientific_name || '').trim(),
+            family_zh: String(cs.family_zh || '自訂鳥種').trim(),
+            status_tag: String(cs.status_tag || '留鳥').trim(),
+            is_endemic: cs.is_endemic ? 1 : 0,
+          };
+          await dbPut('custom_species', created);
+          state.species.push(created);
+        }
+      }
+    }
+
+    const existingFingerprints = new Set(
+      state.photos.map((p) => photoFingerprint(p.species_id, p))
+    );
+    const hasCoverBySpecies = new Set(
+      state.photos.filter((p) => p.is_cover === 1).map((p) => p.species_id)
+    );
+
+    let added = 0;
+    let skipped = 0;
+    const incomingPhotos = (payload.photos || []).filter(
+      (p) => p && typeof p.card_data_url === 'string' && p.card_data_url.startsWith('data:image/')
+    );
+
+    for (const p of incomingPhotos) {
+      const targetSpeciesId = await resolveTargetSpeciesId(p);
+      const fp = photoFingerprint(targetSpeciesId, p);
+      if (mode === 'merge' && existingFingerprints.has(fp)) {
+        skipped += 1;
+        continue;
+      }
+
+      const shouldCover = !hasCoverBySpecies.has(targetSpeciesId) ? 1 : 0;
+      if (shouldCover === 1) hasCoverBySpecies.add(targetSpeciesId);
+
+      const rec = {
+        species_id: targetSpeciesId,
+        card_data_url: p.card_data_url,
+        thumb_data_url: p.thumb_data_url || p.card_data_url,
+        is_cover: shouldCover,
+        shot_date: String(p.shot_date || ''),
+        location_name: String(p.location_name || ''),
+        latitude: p.latitude ?? null,
+        longitude: p.longitude ?? null,
+        camera_model: String(p.camera_model || ''),
+        lens_model: String(p.lens_model || ''),
+        focal_length: String(p.focal_length || ''),
+        aperture: String(p.aperture || ''),
+        shutter_speed: String(p.shutter_speed || ''),
+        iso: String(p.iso || ''),
+        template_used: String(p.template_used || 'gallery_white'),
+        notes: String(p.notes || ''),
+        created_at: String(p.created_at || new Date().toISOString()),
+      };
+
+      const newId = await dbPut('photos', rec);
+      rec.id = newId || Date.now() + added;
+      state.photos.push(rec);
+      existingFingerprints.add(fp);
+      added += 1;
+    }
+
+    if (mode === 'replace' && payload.settings) {
+      if (typeof payload.settings.photographer_name === 'string' && payload.settings.photographer_name.trim()) {
+        state.settings.photographer_name = payload.settings.photographer_name.trim();
+        state.photographerDraft = state.settings.photographer_name;
+        await dbPut('settings', { key: 'photographer_name', value: state.settings.photographer_name });
+      }
+      if (
+        typeof payload.settings.default_template === 'string' &&
+        ['gallery_white', 'cinema_black', 'corner_watermark'].includes(payload.settings.default_template)
+      ) {
+        state.settings.default_template = payload.settings.default_template;
+        state.template = state.settings.default_template;
+        await dbPut('settings', { key: 'default_template', value: state.settings.default_template });
+      }
+    }
+
+    state.pendingImport = null;
+    updateHeader();
+    const { summary } = computeStats();
+    if (mode === 'replace') {
+      state.transferStatus = `已完成還原！共匯入 ${added} 張圖卡，目前圖鑑收錄 ${summary.collected_species} 種台灣野鳥。`;
+    } else {
+      state.transferStatus = `合併完成！新增 ${added} 張圖卡${skipped > 0 ? `（自動略過 ${skipped} 張已存在的重複紀錄）` : ''}，目前圖鑑共收錄 ${summary.collected_species} 種野鳥。`;
+    }
+  } catch {
+    state.transferError = '輸入圖鑑時發生錯誤（可能是裝置儲存空間不足），請再試一次。';
+  } finally {
+    state.transferBusy = false;
+    renderSettings();
+  }
+}
+
 function renderSettings() {
   const el = document.getElementById('view-settings');
   const { summary } = computeStats();
+  const estBytes = estimateAtlasBackupBytes();
 
   el.innerHTML = `
+    <section class="card stack" style="gap:16px">
+      <div>
+        <h2 class="section-title serif" style="margin-bottom:6px">手機 ⇄ 電腦 轉移圖鑑（免雲端帳號）</h2>
+        <p class="muted" style="margin:0;font-size:0.92rem">
+          會把<strong>全部已拍到的鳥類圖卡、縮圖、拍攝地點、EXIF 紀錄與署名</strong>打包成一個檔案；用 LINE 傳給自己、AirDrop 或 USB 傳到電腦／新手機，再點「輸入圖鑑」就能完整轉移！
+        </p>
+      </div>
+
+      <div class="grid-3">
+        <div style="padding:14px;border-radius:14px;background:var(--bg);border:1px solid var(--border)">
+          <div class="muted" style="font-size:0.86rem">收錄台灣鳥種名錄</div>
+          <div style="font-size:1.5rem;font-weight:700;margin-top:4px">${
+            summary.total_species
+          } 種</div>
+        </div>
+        <div style="padding:14px;border-radius:14px;background:var(--bg);border:1px solid var(--border)">
+          <div class="muted" style="font-size:0.86rem">已拍到鳥種</div>
+          <div style="font-size:1.5rem;font-weight:700;color:var(--forest);margin-top:4px">${
+            summary.collected_species
+          } 種</div>
+        </div>
+        <div style="padding:14px;border-radius:14px;background:var(--bg);border:1px solid var(--border)">
+          <div class="muted" style="font-size:0.86rem">累計圖卡（預估大小）</div>
+          <div style="font-size:1.5rem;font-weight:700;color:var(--forest);margin-top:4px">${
+            summary.total_photos
+          } 張 <span class="muted" style="font-size:0.82rem;font-weight:500">約 ${formatBytes(estBytes)}</span></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <button type="button" id="btn-export-full" ${state.transferBusy ? 'disabled' : ''} class="btn btn-primary btn-lg">
+          ${ICONS.download}<span>${state.transferBusy ? '處理中...' : '輸出圖鑑（下載備份檔）'}</span>
+        </button>
+        <button type="button" id="btn-share-backup" ${state.transferBusy ? 'disabled' : ''} class="btn btn-outline-forest btn-lg">
+          ${ICONS.share}<span>傳到 LINE / AirDrop 備份</span>
+        </button>
+      </div>
+
+      <div style="border-top:2px dashed var(--border);padding-top:16px" class="stack">
+        <input id="import-file-input" type="file" accept=".json,application/json" class="hidden" />
+        <button type="button" id="btn-pick-import" ${state.transferBusy ? 'disabled' : ''} class="btn btn-outline-forest btn-lg" style="width:100%">
+          ${ICONS.importIcon}<span>輸入圖鑑（從備份檔匯入／合併）</span>
+        </button>
+
+        ${
+          state.pendingImport
+            ? `<div style="border:2px solid var(--forest);background:var(--forest-soft);border-radius:16px;padding:16px" class="stack">
+                <div>
+                  <strong style="font-size:1.05rem;color:var(--forest)">已讀取備份檔：${esc(state.pendingImport.filename)}</strong>
+                  <div style="font-size:0.92rem;margin-top:4px">
+                    內含 <strong>${state.pendingImport.totalPhotos} 張圖卡</strong>（涵蓋 <strong>${state.pendingImport.speciesCount} 種野鳥</strong>）<br/>
+                    備份時間：${esc(state.pendingImport.exportedAt)}${
+                      state.pendingImport.photographerName
+                        ? `・署名：${esc(state.pendingImport.photographerName)}`
+                        : ''
+                    }
+                  </div>
+                </div>
+                <div class="grid-2">
+                  <button type="button" id="btn-import-merge" ${state.transferBusy ? 'disabled' : ''} class="btn btn-primary btn-lg">
+                    合併匯入（推薦・保留原有照片）
+                  </button>
+                  <button type="button" id="btn-import-replace" ${state.transferBusy ? 'disabled' : ''} class="btn btn-danger-outline btn-lg">
+                    完整還原（覆蓋本機全部紀錄）
+                  </button>
+                </div>
+                <div style="text-align:right">
+                  <button type="button" id="btn-import-cancel" class="btn btn-sm">取消匯入</button>
+                </div>
+              </div>`
+            : ''
+        }
+
+        ${
+          state.transferError
+            ? `<div role="alert" class="alert alert-error">${esc(state.transferError)}</div>`
+            : ''
+        }
+        ${
+          state.transferStatus
+            ? `<div role="status" class="alert alert-success">
+                <span>${esc(state.transferStatus)}</span>
+                <button type="button" id="btn-transfer-goto-atlas" class="btn btn-primary btn-sm">前往我的圖鑑</button>
+              </div>`
+            : ''
+        }
+      </div>
+
+      <div class="muted" style="font-size:0.84rem">
+        名錄來源：中華民國野鳥學會《2026 臺灣鳥類名錄（0820 修正版）》・目前狀態：${esc(
+          state.pwaLabel
+        )}
+      </div>
+    </section>
+
     <form id="settings-form" class="card stack" style="gap:16px">
       <h2 class="section-title serif">個人設定與圖卡預設</h2>
       <label class="field">
@@ -1301,40 +1736,6 @@ function renderSettings() {
         <button type="submit" class="btn btn-primary btn-lg">儲存設定</button>
       </div>
     </form>
-
-    <section class="card stack" style="gap:16px">
-      <h3 class="section-title serif">圖鑑資料統計與備份</h3>
-      <div class="grid-3">
-        <div style="padding:14px;border-radius:14px;background:var(--bg);border:1px solid var(--border)">
-          <div class="muted" style="font-size:0.86rem">收錄台灣鳥種名錄</div>
-          <div style="font-size:1.5rem;font-weight:700;margin-top:4px">${
-            summary.total_species
-          } 種</div>
-        </div>
-        <div style="padding:14px;border-radius:14px;background:var(--bg);border:1px solid var(--border)">
-          <div class="muted" style="font-size:0.86rem">已拍到鳥種</div>
-          <div style="font-size:1.5rem;font-weight:700;color:var(--forest);margin-top:4px">${
-            summary.collected_species
-          } 種</div>
-        </div>
-        <div style="padding:14px;border-radius:14px;background:var(--bg);border:1px solid var(--border)">
-          <div class="muted" style="font-size:0.86rem">累計收藏圖卡</div>
-          <div style="font-size:1.5rem;font-weight:700;color:var(--forest);margin-top:4px">${
-            summary.total_photos
-          } 張</div>
-        </div>
-      </div>
-      <div class="muted" style="font-size:0.86rem">
-        名錄來源：中華民國野鳥學會《2026 臺灣鳥類名錄（0820 修正版）》・目前狀態：${esc(
-          state.pwaLabel
-        )}
-      </div>
-      <div class="row-wrap">
-        <button type="button" id="btn-export-json" class="btn btn-outline-forest btn-lg">${
-          ICONS.download
-        }<span>匯出 JSON 紀錄備份</span></button>
-      </div>
-    </section>
   `;
 
   el.querySelectorAll('[data-def-tpl]').forEach((btn) => {
@@ -1359,34 +1760,37 @@ function renderSettings() {
     renderSettings();
   });
 
-  document.getElementById('btn-export-json')?.addEventListener('click', () => {
-    const payload = {
-      app: 'dad-bird-atlas',
-      checklist: 'TWBF-2026-0820',
-      exported_at: new Date().toISOString(),
-      settings: state.settings,
-      species: state.species,
-      photos: state.photos.map((p) => ({
-        id: p.id,
-        species_id: p.species_id,
-        is_cover: p.is_cover,
-        shot_date: p.shot_date,
-        location_name: p.location_name,
-        latitude: p.latitude,
-        longitude: p.longitude,
-        camera_model: p.camera_model,
-        lens_model: p.lens_model,
-        focal_length: p.focal_length,
-        aperture: p.aperture,
-        shutter_speed: p.shutter_speed,
-        iso: p.iso,
-        template_used: p.template_used,
-        notes: p.notes,
-        created_at: p.created_at,
-      })),
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    triggerDownload(blob, `dad-bird-atlas-backup-${todayISO()}.json`);
+  document.getElementById('btn-export-full')?.addEventListener('click', () => {
+    void exportFullAtlas('download');
+  });
+  document.getElementById('btn-share-backup')?.addEventListener('click', () => {
+    void exportFullAtlas('share');
+  });
+
+  const importInput = document.getElementById('import-file-input');
+  document.getElementById('btn-pick-import')?.addEventListener('click', () => {
+    importInput?.click();
+  });
+  importInput?.addEventListener('change', (e) => {
+    const f = e.target.files?.[0];
+    if (f) inspectImportFile(f);
+    e.target.value = '';
+  });
+
+  document.getElementById('btn-import-merge')?.addEventListener('click', () => {
+    void applyPendingImport('merge');
+  });
+  document.getElementById('btn-import-replace')?.addEventListener('click', () => {
+    void applyPendingImport('replace');
+  });
+  document.getElementById('btn-import-cancel')?.addEventListener('click', () => {
+    state.pendingImport = null;
+    renderSettings();
+  });
+  document.getElementById('btn-transfer-goto-atlas')?.addEventListener('click', () => {
+    state.activeTab = 'atlas';
+    state.selectedSpeciesId = null;
+    renderAll();
   });
 }
 

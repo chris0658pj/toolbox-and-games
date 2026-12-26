@@ -94,3 +94,20 @@ export function dbDelete(storeName, key) {
     }
   });
 }
+
+export function dbClear(storeName) {
+  return new Promise((resolve) => {
+    if (!dbInstance) {
+      resolve();
+      return;
+    }
+    try {
+      const tx = dbInstance.transaction(storeName, 'readwrite');
+      const req = tx.objectStore(storeName).clear();
+      req.onsuccess = () => resolve();
+      req.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
