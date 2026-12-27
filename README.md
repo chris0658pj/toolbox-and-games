@@ -8,7 +8,7 @@
 | App | 說明 | 獨立網址 |
 | --- | --- | --- |
 | **🔮 塔羅牌占卜** | 22 張大阿爾克那原創燙金 SVG 卡面、4 種牌陣、洗牌與 3D 翻牌、Web Audio 音效、正逆位深度解讀、圖鑑與本機紀錄 | `https://chris0658pj.github.io/toolbox-and-games/games/tarot/` |
-| **🐋 深空寄生巨鯨母艦** | 十字四翼深空雙棲生物母艦直屏獨立遊戲：太空遭遇戰（熱量散熱、烈爆／寄生奪艦）× 軌道空投自走棋（3 合 1 升星、動能砸地、四大羈絆）與五大活體器官進化 | `https://chris0658pj.github.io/toolbox-and-games/games/void-leviathan/` |
+| **🐋 深空寄生巨鯨母艦** | 暗黑寫實硬科幻活體母艦養成 PWA：五大部位即時觸摸互動、紅外熱像與彗星水冰控溫照護、320m 幼鯨蛻變至 8.4km 古神、五大器官與基因突變、活體孵化與離線軌道遠征 | `https://chris0658pj.github.io/toolbox-and-games/games/void-leviathan/` |
 
 ### 小工具（Tools）
 | App | 說明 | 獨立網址 |
