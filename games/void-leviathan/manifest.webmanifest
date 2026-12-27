@@ -1,0 +1,19 @@
+{
+  "name": "深空寄生巨鯨母艦：軌道掠食者",
+  "short_name": "深空巨鯨母艦",
+  "description": "Void Brood Leviathan — 深空遭遇戰 × 軌道空投自走棋雙模式獨立手遊",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#15131a",
+  "theme_color": "#15131a",
+  "icons": [
+    {
+      "src": "./assets/void_leviathan_portrait_512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

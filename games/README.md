@@ -4,6 +4,7 @@
 
 ## 已上架
 - **🔮 塔羅牌占卜**（`tarot/`）：`https://chris0658pj.github.io/toolbox-and-games/games/tarot/`
+- **🐋 深空寄生巨鯨母艦**（`void-leviathan/`）：`https://chris0658pj.github.io/toolbox-and-games/games/void-leviathan/`
 
 ## 目錄慣例
 ```text
