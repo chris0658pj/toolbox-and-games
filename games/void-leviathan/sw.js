@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'void-leviathan-standalone-';
-const CACHE_NAME = `${CACHE_PREFIX}v14`;
+const CACHE_NAME = `${CACHE_PREFIX}v15`;
 
 const PRECACHE_ASSETS = [
   './',
