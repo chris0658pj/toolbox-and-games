@@ -1,0 +1,30 @@
+{
+  "name": "3D 骰子工坊 · Dice Studio",
+  "short_name": "3D 骰子",
+  "description": "3D 實體物理擲骰 PWA，支援多款材質造型、D4–D100 面數、多顆同擲、鎖定重擲、手機搖一搖與 TRPG 修正值。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a1614",
+  "theme_color": "#0d1117",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

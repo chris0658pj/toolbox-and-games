@@ -8,6 +8,7 @@
 - **🧬 抗體用量管家**（`antibody-tracker/`）：`https://chris0658pj.github.io/toolbox-and-games/tools/antibody-tracker/`
 - **🗂️ 名單建檔與 Excel 匯出**（`member-roster/`）：`https://chris0658pj.github.io/toolbox-and-games/tools/member-roster/`
 - **🐦 爸爸的野鳥圖鑑**（`bird-atlas/`）：`https://chris0658pj.github.io/toolbox-and-games/tools/bird-atlas/`
+- **🎲 3D 骰子工坊**（`dice-studio/`）：`https://chris0658pj.github.io/toolbox-and-games/tools/dice-studio/`
 
 ## 目錄慣例
 ```text

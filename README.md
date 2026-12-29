@@ -18,6 +18,7 @@
 | **🧬 抗體用量管家** | 抗體專用離線 PWA：前台多階快扣 µL（−1/−5/−10）＋自訂量與 Undo、宿主／廠牌／貨號／批號／適用實驗稀釋比／分子量／偶聯標記、4 語切換、必選使用人與 Google Sheets 同步／每晚 23:00 備份 | `https://chris0658pj.github.io/toolbox-and-games/tools/antibody-tracker/` |
 | **🗂️ 名單建檔與 Excel 匯出** | 純本機離線名單輸入（雙分頁、支援本機拍照／上傳護照 MRZ 與台灣身分證 OCR＋智慧貼上自動分欄），含身分證男女檢核提示、後四碼隱私遮罩與一鍵匯出標準 `.xlsx` | `https://chris0658pj.github.io/toolbox-and-games/tools/member-roster/` |
 | **🐦 爸爸的野鳥圖鑑** | 長輩友善純離線 PWA：收錄中華鳥會《2026 臺灣鳥類名錄》完整 703 種台灣野鳥（含 32 種台灣特有種進度條）、純 JS EXIF 自動解析、三款質感浮水印圖卡即時預覽與高畫質匯出、IndexedDB 個人生涯圖鑑與 JSON 備份 | `https://chris0658pj.github.io/toolbox-and-games/tools/bird-atlas/` |
+| **🎲 3D 骰子工坊** | 3D 實體物理擲骰 PWA：支援 D4–D100 多面體與 1–12 顆同擲、6 款骰子材質造型與 3 種桌面即時換裝、手機搖一搖即時搖骰盅物理、Web Audio 材質音效與震動回饋、鎖定特定骰子重擲、TRPG 修正值與 D20 優勢／劣勢、歷史紀錄 | `https://chris0658pj.github.io/toolbox-and-games/tools/dice-studio/` |
 
 > 根目錄 `https://chris0658pj.github.io/toolbox-and-games/` 僅作為輕量書籤目錄頁，方便快速點進各個獨立 App；點進去後再用 Safari「分享 → 加入主畫面」單獨安裝。
 
@@ -80,17 +81,23 @@ toolbox-and-games/
     │   ├── storage.js
     │   ├── pwa.js
     │   └── icons/
-    └── bird-atlas/                      # 獨立 PWA：爸爸的野鳥圖鑑（台灣 703 種）
+    ├── bird-atlas/                      # 獨立 PWA：爸爸的野鳥圖鑑（台灣 703 種）
+    │   ├── index.html
+    │   ├── manifest.webmanifest
+    │   ├── sw.js                        # 獨立快取前綴 bird-atlas-standalone-*
+    │   ├── styles.css
+    │   ├── app.js
+    │   ├── birds-data.js
+    │   ├── exif.js
+    │   ├── canvas.js
+    │   ├── storage.js
+    │   ├── pwa.js
+    │   └── icons/
+    └── dice-studio/                     # 獨立 PWA：3D 骰子工坊（D4–D100 + 手機搖一搖）
         ├── index.html
         ├── manifest.webmanifest
-        ├── sw.js                        # 獨立快取前綴 bird-atlas-standalone-*
-        ├── styles.css
-        ├── app.js
-        ├── birds-data.js
-        ├── exif.js
-        ├── canvas.js
-        ├── storage.js
-        ├── pwa.js
+        ├── sw.js                        # 獨立快取前綴 dice-studio-standalone-*
+        ├── assets/
         └── icons/
 ```
 
