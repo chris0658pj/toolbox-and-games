@@ -1392,6 +1392,30 @@ textarea {
   to { transform: rotate(360deg); }
 }
 
+.unlock-form,
+.storage-advanced-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.unlock-form[hidden],
+.storage-advanced-panel[hidden] {
+  display: none;
+}
+
+.unlock-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.unlock-row input {
+  flex: 1;
+  min-width: 0;
+}
+
 .cloud-safety-note {
   padding: 8px 10px;
   border-radius: 10px;

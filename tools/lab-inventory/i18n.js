@@ -235,6 +235,11 @@ const MESSAGES = {
     cloudSafetyNote: '防誤觸保護：雲端連線中已隱藏清空與覆蓋按鈕，避免誤刪全實驗室資料。',
     selectUserPrompt: '請先選擇使用人',
     selectUserBadge: '請先選擇',
+    storageUnlockLabel: '🔒 進階選項（輸入通行碼解鎖）',
+    storageUnlockPlaceholder: '輸入實驗室通行碼',
+    storageUnlockBtn: '解鎖',
+    storageUnlockWrong: '密碼不正確',
+    storageUnlockedOk: '已顯示進階選項',
   },
   en: {
     appTitle: 'Lab Inventory',
@@ -434,6 +439,11 @@ const MESSAGES = {
     cloudSafetyNote: 'Safety lock: destructive reset/overwrite actions are hidden while connected to cloud.',
     selectUserPrompt: 'Please select a user first',
     selectUserBadge: 'Select user',
+    storageUnlockLabel: '🔒 Advanced Options (Enter key)',
+    storageUnlockPlaceholder: 'Enter lab access key',
+    storageUnlockBtn: 'Unlock',
+    storageUnlockWrong: 'Incorrect password',
+    storageUnlockedOk: 'Advanced options unlocked',
   },
   vi: {
     appTitle: 'Kho Phòng Thí Nghiệm',
@@ -633,6 +643,11 @@ const MESSAGES = {
     cloudSafetyNote: 'Bảo vệ chống xóa nhầm: các nút xóa/ghi đè đã được ẩn khi đang đồng bộ đám mây.',
     selectUserPrompt: 'Vui lòng chọn người dùng trước',
     selectUserBadge: 'Chọn tên',
+    storageUnlockLabel: '🔒 Tùy chọn nâng cao (Nhập mã)',
+    storageUnlockPlaceholder: 'Nhập mã phòng lab',
+    storageUnlockBtn: 'Mở khóa',
+    storageUnlockWrong: 'Mật khẩu không đúng',
+    storageUnlockedOk: 'Đã mở tùy chọn nâng cao',
   },
   id: {
     appTitle: 'Inventaris Lab',
@@ -832,6 +847,11 @@ const MESSAGES = {
     cloudSafetyNote: 'Kunci pengaman: tombol hapus/timpa disembunyikan saat terhubung ke cloud.',
     selectUserPrompt: 'Silakan pilih pengguna terlebih dahulu',
     selectUserBadge: 'Pilih nama',
+    storageUnlockLabel: '🔒 Opsi Lanjutan (Masukkan kode)',
+    storageUnlockPlaceholder: 'Masukkan kode akses lab',
+    storageUnlockBtn: 'Buka',
+    storageUnlockWrong: 'Kata sandi salah',
+    storageUnlockedOk: 'Opsi lanjutan ditampilkan',
   },
 };
 

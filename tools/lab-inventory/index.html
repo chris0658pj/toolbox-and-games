@@ -237,66 +237,86 @@
           <button type="button" class="modal-close" data-close-dialog="backup-dialog" data-i18n-aria="closeAria" aria-label="關閉">✕</button>
         </div>
         <div class="modal-body">
-          <div class="sync-status-card" id="sync-status-card">
-            <div class="sync-status-title">
-              <span class="sync-dot" id="sync-status-dot"></span>
-              <strong id="sync-status-heading" data-i18n="syncTitle">純本機離線模式</strong>
-            </div>
-            <p class="sync-status-desc" id="sync-status-desc" data-i18n="syncDesc">
-              所有庫存與流水帳只存在這台裝置中，斷網也能秒開使用。資料架構已預留雲端同步介面，之後可無痛擴充接上 Google Sheets 或資料庫。
-            </p>
-          </div>
-
-          <form class="cloud-form" id="cloud-connect-form">
-            <div class="cloud-section-label" data-i18n="cloudSectionTitle">多人即時同步＋每晚 23:00 雲端備份</div>
-            <label class="field">
-              <span data-i18n="cloudUrlLabel">Apps Script Web App 網址（/exec）</span>
-              <input id="cloud-url" type="url" inputmode="url" data-i18n-placeholder="cloudUrlPlaceholder" placeholder="https://script.google.com/macros/s/.../exec" />
-            </label>
-            <label class="field">
-              <span data-i18n="cloudKeyLabel">實驗室通行碼（LAB_KEY）</span>
-              <input id="cloud-key" type="password" autocomplete="off" data-i18n-placeholder="cloudKeyPlaceholder" placeholder="輸入你在 Code.gs 設定的通行碼" />
-            </label>
-            <button type="submit" class="btn btn-admin" id="cloud-connect-btn" data-i18n="cloudConnectBtn">
-              🔗 連線並同步
-            </button>
-            <p class="form-hint" data-i18n="cloudBackupNote">設定教學與後端腳本位於專案 tools/lab-inventory/cloud/（Code.gs 與 SETUP.md）。</p>
-          </form>
-
-          <div class="backup-actions" id="cloud-connected-actions" hidden>
-            <button type="button" class="btn btn-admin" id="cloud-sync-now-btn" data-i18n="cloudSyncNowBtn">
-              🔄 立即同步
-            </button>
-            <button type="button" class="btn btn-primary" id="cloud-copy-share-btn" data-i18n="cloudCopyShareBtn">
+          <div class="backup-actions" id="backup-public-actions">
+            <button type="button" class="btn btn-primary" id="cloud-copy-share-btn" data-i18n="cloudCopyShareBtn" hidden>
               📤 複製成員分享連結
             </button>
-            <button type="button" class="btn btn-danger-outline" id="cloud-disconnect-btn" data-i18n="cloudDisconnectBtn">
-              斷開雲端連線
-            </button>
-          </div>
-
-          <p class="form-hint cloud-safety-note" id="cloud-safety-note" data-i18n="cloudSafetyNote" hidden></p>
-
-          <div class="divider"></div>
-
-          <div class="backup-actions">
-            <button type="button" class="btn btn-primary" id="export-json-btn" data-i18n="exportJsonBtn">
+            <button type="button" class="btn btn-soft" id="export-json-btn" data-i18n="exportJsonBtn">
               ⬇️ 匯出完整備份（JSON）
             </button>
           </div>
 
-          <div class="backup-actions" id="local-danger-actions">
-            <label class="btn btn-soft file-btn" for="import-json-input" data-i18n="importJsonBtn">
-              ⬆️ 匯入還原備份（JSON）
-            </label>
-            <input id="import-json-input" type="file" accept="application/json,.json" hidden />
+          <form class="unlock-form" id="storage-unlock-form" hidden>
             <div class="divider"></div>
-            <button type="button" class="btn btn-soft" id="reload-sample-btn" data-i18n="reloadSampleBtn">
-              🧪 重新載入範例資料
-            </button>
-            <button type="button" class="btn btn-danger-outline" id="clear-all-btn" data-i18n="clearAllBtn">
-              🧹 清空全部品項與紀錄
-            </button>
+            <label class="field">
+              <span data-i18n="storageUnlockLabel">🔒 進階選項（輸入通行碼解鎖）</span>
+              <div class="unlock-row">
+                <input
+                  id="storage-unlock-input"
+                  type="password"
+                  autocomplete="off"
+                  data-i18n-placeholder="storageUnlockPlaceholder"
+                  placeholder="輸入實驗室通行碼"
+                />
+                <button type="submit" class="btn btn-soft btn-sm" data-i18n="storageUnlockBtn">解鎖</button>
+              </div>
+            </label>
+          </form>
+
+          <div class="storage-advanced-panel" id="storage-advanced-panel">
+            <div class="divider"></div>
+
+            <div class="sync-status-card" id="sync-status-card">
+              <div class="sync-status-title">
+                <span class="sync-dot" id="sync-status-dot"></span>
+                <strong id="sync-status-heading" data-i18n="syncTitle">純本機離線模式</strong>
+              </div>
+              <p class="sync-status-desc" id="sync-status-desc" data-i18n="syncDesc">
+                所有庫存與流水帳只存在這台裝置中，斷網也能秒開使用。資料架構已預留雲端同步介面，之後可無痛擴充接上 Google Sheets 或資料庫。
+              </p>
+            </div>
+
+            <form class="cloud-form" id="cloud-connect-form">
+              <div class="cloud-section-label" data-i18n="cloudSectionTitle">多人即時同步＋每晚 23:00 雲端備份</div>
+              <label class="field">
+                <span data-i18n="cloudUrlLabel">Apps Script Web App 網址（/exec）</span>
+                <input id="cloud-url" type="url" inputmode="url" data-i18n-placeholder="cloudUrlPlaceholder" placeholder="https://script.google.com/macros/s/.../exec" />
+              </label>
+              <label class="field">
+                <span data-i18n="cloudKeyLabel">實驗室通行碼（LAB_KEY）</span>
+                <input id="cloud-key" type="password" autocomplete="off" data-i18n-placeholder="cloudKeyPlaceholder" placeholder="輸入你在 Code.gs 設定的通行碼" />
+              </label>
+              <button type="submit" class="btn btn-admin" id="cloud-connect-btn" data-i18n="cloudConnectBtn">
+                🔗 連線並同步
+              </button>
+              <p class="form-hint" data-i18n="cloudBackupNote">設定教學與後端腳本位於專案 tools/lab-inventory/cloud/（Code.gs 與 SETUP.md）。</p>
+            </form>
+
+            <div class="backup-actions" id="cloud-connected-actions" hidden>
+              <button type="button" class="btn btn-admin" id="cloud-sync-now-btn" data-i18n="cloudSyncNowBtn">
+                🔄 立即同步
+              </button>
+              <button type="button" class="btn btn-danger-outline" id="cloud-disconnect-btn" data-i18n="cloudDisconnectBtn">
+                斷開雲端連線
+              </button>
+            </div>
+
+            <p class="form-hint cloud-safety-note" id="cloud-safety-note" data-i18n="cloudSafetyNote" hidden></p>
+
+            <div class="backup-actions" id="local-danger-actions">
+              <div class="divider"></div>
+              <label class="btn btn-soft file-btn" for="import-json-input" data-i18n="importJsonBtn">
+                ⬆️ 匯入還原備份（JSON）
+              </label>
+              <input id="import-json-input" type="file" accept="application/json,.json" hidden />
+              <div class="divider"></div>
+              <button type="button" class="btn btn-soft" id="reload-sample-btn" data-i18n="reloadSampleBtn">
+                🧪 重新載入範例資料
+              </button>
+              <button type="button" class="btn btn-danger-outline" id="clear-all-btn" data-i18n="clearAllBtn">
+                🧹 清空全部品項與紀錄
+              </button>
+            </div>
           </div>
 
           <p class="form-hint" id="backup-feedback"></p>

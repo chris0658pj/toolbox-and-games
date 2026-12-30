@@ -54,6 +54,7 @@ const ui = {
   editingItemId: null,
   editingPrevQty: 0,
   undoLogId: null,
+  storageUnlocked: false,
 };
 
 let undoTimer = null;
@@ -105,6 +106,9 @@ const itemNoteInput = document.getElementById('item-note');
 const itemError = document.getElementById('item-error');
 
 const backupDialog = document.getElementById('backup-dialog');
+const storageUnlockForm = document.getElementById('storage-unlock-form');
+const storageUnlockInput = document.getElementById('storage-unlock-input');
+const storageAdvancedPanel = document.getElementById('storage-advanced-panel');
 const syncStatusCard = document.getElementById('sync-status-card');
 const syncStatusHeading = document.getElementById('sync-status-heading');
 const syncStatusDesc = document.getElementById('sync-status-desc');
@@ -172,6 +176,11 @@ function updateCloudModalUI() {
   const connected = store.cloud.isConfigured();
   const sync = store.cloud.getSyncStatus();
   const cfg = store.cloud.getConfig();
+  const showAdvanced = !connected || ui.storageUnlocked;
+
+  cloudCopyShareBtn.hidden = !connected;
+  storageUnlockForm.hidden = !(connected && !ui.storageUnlocked);
+  storageAdvancedPanel.hidden = !showAdvanced;
 
   syncStatusCard.classList.toggle('is-cloud', connected);
   cloudConnectForm.hidden = connected;
@@ -1449,11 +1458,17 @@ itemForm.addEventListener('submit', (e) => {
   );
 });
 
+function openBackupModal() {
+  ui.storageUnlocked = false;
+  storageUnlockInput.value = '';
+  backupFeedback.textContent = '';
+  updateCloudModalUI();
+  openDialog(backupDialog);
+}
+
 statusPill.addEventListener('click', async () => {
   if (!store.cloud.isConfigured()) {
-    backupFeedback.textContent = '';
-    updateCloudModalUI();
-    openDialog(backupDialog);
+    openBackupModal();
     return;
   }
   const res = await store.cloud.syncNow();
@@ -1465,9 +1480,27 @@ statusPill.addEventListener('click', async () => {
 });
 
 backupBtn.addEventListener('click', () => {
-  backupFeedback.textContent = '';
-  updateCloudModalUI();
-  openDialog(backupDialog);
+  openBackupModal();
+});
+
+backupDialog.addEventListener('close', () => {
+  ui.storageUnlocked = false;
+  storageUnlockInput.value = '';
+});
+
+storageUnlockForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const cfg = store.cloud.getConfig();
+  const entered = storageUnlockInput.value.trim();
+  storageUnlockInput.value = '';
+  if (cfg && entered && entered === cfg.key) {
+    ui.storageUnlocked = true;
+    updateCloudModalUI();
+    backupFeedback.textContent = L('storageUnlockedOk');
+  } else {
+    backupFeedback.textContent = L('storageUnlockWrong');
+    storageUnlockInput.focus();
+  }
 });
 
 cloudConnectForm.addEventListener('submit', async (e) => {
@@ -1485,6 +1518,8 @@ cloudConnectForm.addEventListener('submit', async (e) => {
         : L('cloudErrorPrefix', { msg: res.error || '' });
       return;
     }
+    ui.storageUnlocked = false;
+    storageUnlockInput.value = '';
     updateCloudModalUI();
     backupFeedback.textContent = L('cloudConnectedOk');
   } finally {
@@ -1523,6 +1558,8 @@ cloudDisconnectBtn.addEventListener('click', async () => {
   });
   if (!ok) return;
   store.cloud.disconnect();
+  ui.storageUnlocked = false;
+  storageUnlockInput.value = '';
   updateCloudModalUI();
   backupFeedback.textContent = L('cloudDisconnectedOk');
 });
