@@ -1,10 +1,24 @@
 import {
   createSampleState,
+  formatAbQuickStepsInput,
   formatQty,
+  getDefaultAbMinStock,
   getStockLevel,
   roundQty,
 } from './data.js';
-import { getLangMeta, t, tActor, tCategory, tLogType, tText, tUnit, tZone } from './i18n.js';
+import {
+  getLangMeta,
+  t,
+  tAbType,
+  tActor,
+  tCategory,
+  tConjugate,
+  tHost,
+  tLogType,
+  tText,
+  tUnit,
+  tZone,
+} from './i18n.js';
 
 const DEFAULT_PREFIX = 'lab_inventory_v1:';
 const STATE_KEY = 'state';
@@ -42,18 +56,55 @@ function normalizeItem(raw) {
   };
 }
 
+function normalizeAntibody(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const name = String(raw.name || '').trim();
+  if (!name) return null;
+  const unit = String(raw.unit || 'µL').trim() || 'µL';
+  return {
+    id: String(raw.id || generateId('ab')),
+    name,
+    abType: String(raw.abType || '一抗').trim() || '一抗',
+    host: String(raw.host || 'Rabbit').trim() || 'Rabbit',
+    vendor: String(raw.vendor || '').trim(),
+    catalogNo: String(raw.catalogNo || '').trim(),
+    lotNo: String(raw.lotNo || '').trim(),
+    applications: String(raw.applications || '').trim(),
+    mw: String(raw.mw || '').trim(),
+    conjugate: String(raw.conjugate || '無標記').trim() || '無標記',
+    storageZone: String(raw.storageZone || '-20°C').trim() || '-20°C',
+    storageDetail: String(raw.storageDetail || '').trim(),
+    quantity: Math.max(0, roundQty(raw.quantity)),
+    unit,
+    minStock:
+      raw.minStock !== undefined && raw.minStock !== ''
+        ? Math.max(0, roundQty(raw.minStock))
+        : getDefaultAbMinStock(unit),
+    quickSteps: formatAbQuickStepsInput(raw.quickSteps, unit),
+    note: String(raw.note || '').trim(),
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
+    version: Number.isInteger(raw.version) && raw.version > 0 ? raw.version : 1,
+    deletedAt: raw.deletedAt || null,
+  };
+}
+
 function normalizeState(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const items = Array.isArray(raw.items) ? raw.items.map(normalizeItem).filter(Boolean) : [];
   const deletedItems = Array.isArray(raw.deletedItems) ? raw.deletedItems : [];
   const logs = Array.isArray(raw.logs) ? raw.logs.slice(0, MAX_LOGS) : [];
+  const antibodies = Array.isArray(raw.antibodies)
+    ? raw.antibodies.map(normalizeAntibody).filter(Boolean)
+    : [];
+  const deletedAntibodies = Array.isArray(raw.deletedAntibodies) ? raw.deletedAntibodies : [];
+  const antibodyLogs = Array.isArray(raw.antibodyLogs) ? raw.antibodyLogs.slice(0, MAX_LOGS) : [];
   const actors = Array.isArray(raw.actors)
     ? [...new Set(raw.actors.map((a) => String(a || '').trim()).filter(Boolean))]
     : [];
   const activeActor = typeof raw.activeActor === 'string' ? raw.activeActor.trim() : '';
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
     isSampleData: Boolean(raw.isSampleData),
     actors,
@@ -61,6 +112,9 @@ function normalizeState(raw) {
     items,
     deletedItems,
     logs,
+    antibodies,
+    deletedAntibodies,
+    antibodyLogs,
     pendingMutations: Array.isArray(raw.pendingMutations)
       ? raw.pendingMutations.slice(-MAX_PENDING_MUTATIONS)
       : [],
@@ -191,7 +245,7 @@ export function createInventoryStore(
   if (!state) {
     if (skipSampleInit) {
       state = {
-        schemaVersion: 1,
+        schemaVersion: 2,
         updatedAt: new Date().toISOString(),
         isSampleData: false,
         actors: [],
@@ -199,6 +253,9 @@ export function createInventoryStore(
         items: [],
         deletedItems: [],
         logs: [],
+        antibodies: [],
+        deletedAntibodies: [],
+        antibodyLogs: [],
         pendingMutations: [],
       };
     } else {
@@ -321,6 +378,45 @@ export function createInventoryStore(
     return state.items.find((item) => item.id === itemId && !item.deletedAt) || null;
   }
 
+  function findAntibody(abId) {
+    return state.antibodies.find((ab) => ab.id === abId && !ab.deletedAt) || null;
+  }
+
+  function pushAntibodyLog({ itemId, itemName, unit, type, delta, beforeQty, afterQty, actor, note }) {
+    const log = {
+      id: generateId('ablog'),
+      itemId,
+      itemName,
+      unit,
+      type,
+      delta: roundQty(delta),
+      beforeQty: roundQty(beforeQty),
+      afterQty: roundQty(afterQty),
+      actor: String(actor || state.activeActor || '').trim(),
+      note: String(note || '').trim(),
+      createdAt: new Date().toISOString(),
+      synced: false,
+    };
+    state.antibodyLogs.unshift(log);
+    if (state.antibodyLogs.length > MAX_LOGS) {
+      state.antibodyLogs = state.antibodyLogs.slice(0, MAX_LOGS);
+    }
+    return log;
+  }
+
+  function snapshotForCloud() {
+    return {
+      items: state.items,
+      logs: state.logs,
+      deletedItems: state.deletedItems,
+      antibodies: state.antibodies,
+      antibodyLogs: state.antibodyLogs,
+      deletedAntibodies: state.deletedAntibodies,
+      actors: state.actors,
+      isSampleData: state.isSampleData,
+    };
+  }
+
   async function remoteGetState(cfg) {
     const url = `${cfg.endpoint}?action=state&key=${encodeURIComponent(cfg.key)}&t=${Date.now()}`;
     const res = await fetch(url, { method: 'GET', redirect: 'follow', cache: 'no-store' });
@@ -380,17 +476,14 @@ export function createInventoryStore(
 
         if (remote.isEmpty) {
           // Only push local data to a brand-new sheet if it is real user data (never auto-pollute with fake samples)
-          if (!state.isSampleData && (state.items.length > 0 || state.actors.length > 0)) {
+          if (
+            !state.isSampleData &&
+            (state.items.length > 0 || state.antibodies.length > 0 || state.actors.length > 0)
+          ) {
             const pushRes = await remotePostMutation(cloudConfig, {
               opId: generateId('op'),
               op: 'replaceAll',
-              state: {
-                items: state.items,
-                logs: state.logs,
-                actors: state.actors,
-                deletedItems: state.deletedItems,
-                isSampleData: false,
-              },
+              state: { ...snapshotForCloud(), isSampleData: false },
             });
             state.pendingMutations = [];
             if (pushRes.state) applyRemoteState(pushRes.state);
@@ -512,13 +605,7 @@ export function createInventoryStore(
       const op = {
         opId: generateId('op'),
         op: 'replaceAll',
-        state: {
-          items: state.items,
-          logs: state.logs,
-          actors: state.actors,
-          deletedItems: state.deletedItems,
-          isSampleData: state.isSampleData,
-        },
+        state: snapshotForCloud(),
       };
       queueMutation(op);
       adapter.save(state);
@@ -819,6 +906,303 @@ export function createInventoryStore(
       return { ok: true, removed, log };
     },
 
+    // ====== Antibody Operations ======
+    useAntibody(abId, amount, { actor = '', note = '' } = {}) {
+      const ab = findAntibody(abId);
+      if (!ab) return { ok: false, errorKey: 'errNotFound', error: '找不到該品項' };
+
+      const resolvedActor = String(actor || state.activeActor || '').trim();
+      if (!resolvedActor) {
+        return { ok: false, errorKey: 'selectUserPrompt', error: '請先選擇使用人' };
+      }
+
+      const reqAmount = roundQty(amount);
+      if (reqAmount <= 0) {
+        return { ok: false, errorKey: 'errInvalidUseQty', error: '領用數量必須大於 0' };
+      }
+
+      const beforeQty = roundQty(ab.quantity);
+      if (beforeQty <= 0) {
+        return { ok: false, errorKey: 'errOutOfStock', error: '目前庫存為 0，請先至後台補貨' };
+      }
+
+      const afterQty = Math.max(0, roundQty(beforeQty - reqAmount));
+      const actualDelta = roundQty(afterQty - beforeQty);
+
+      ab.quantity = afterQty;
+      ab.version += 1;
+      ab.updatedAt = new Date().toISOString();
+
+      const log = pushAntibodyLog({
+        itemId: ab.id,
+        itemName: ab.name,
+        unit: ab.unit,
+        type: 'use',
+        delta: actualDelta,
+        beforeQty,
+        afterQty,
+        actor: resolvedActor,
+        note,
+      });
+
+      commit({
+        op: 'abUse',
+        itemId: ab.id,
+        amount: reqAmount,
+        actor: resolvedActor,
+        note: String(note || '').trim(),
+        logId: log.id,
+        createdAt: log.createdAt,
+      });
+      return { ok: true, item: ab, log, actualDelta };
+    },
+
+    undoAntibodyLog(logId) {
+      const idx = state.antibodyLogs.findIndex((l) => l.id === logId);
+      if (idx === -1) return { ok: false, errorKey: 'errNoLogUndo', error: '找不到可復原的紀錄' };
+      const log = state.antibodyLogs[idx];
+      if (log.type !== 'use' && log.type !== 'restock' && log.type !== 'adjust') {
+        return { ok: false, errorKey: 'errCannotUndoType', error: '此紀錄類型不支援快速復原' };
+      }
+
+      const ab = findAntibody(log.itemId);
+      if (ab) {
+        ab.quantity = Math.max(0, roundQty(ab.quantity - log.delta));
+        ab.version += 1;
+        ab.updatedAt = new Date().toISOString();
+      }
+      state.antibodyLogs.splice(idx, 1);
+      commit({ op: 'abUndo', logId });
+      return { ok: true, item: ab, undoneLog: log };
+    },
+
+    restockAntibody(abId, amount, { actor = '', note = '' } = {}) {
+      const ab = findAntibody(abId);
+      if (!ab) return { ok: false, errorKey: 'errNotFound', error: '找不到該品項' };
+
+      const resolvedActor = String(actor || state.activeActor || '').trim();
+      if (!resolvedActor) {
+        return { ok: false, errorKey: 'selectUserPrompt', error: '請先選擇使用人' };
+      }
+
+      const addAmount = roundQty(amount);
+      if (addAmount <= 0) {
+        return { ok: false, errorKey: 'errInvalidRestockQty', error: '補貨數量必須大於 0' };
+      }
+
+      const beforeQty = roundQty(ab.quantity);
+      const afterQty = roundQty(beforeQty + addAmount);
+      ab.quantity = afterQty;
+      ab.version += 1;
+      ab.updatedAt = new Date().toISOString();
+
+      const log = pushAntibodyLog({
+        itemId: ab.id,
+        itemName: ab.name,
+        unit: ab.unit,
+        type: 'restock',
+        delta: addAmount,
+        beforeQty,
+        afterQty,
+        actor: resolvedActor,
+        note,
+      });
+
+      commit({
+        op: 'abRestock',
+        itemId: ab.id,
+        amount: addAmount,
+        actor: resolvedActor,
+        note: String(note || '').trim(),
+        logId: log.id,
+        createdAt: log.createdAt,
+      });
+      return { ok: true, item: ab, log };
+    },
+
+    adjustAntibodyQuantity(abId, targetQty, { actor = '', note = '' } = {}) {
+      const ab = findAntibody(abId);
+      if (!ab) return { ok: false, errorKey: 'errNotFound', error: '找不到該品項' };
+
+      const resolvedActor = String(actor || state.activeActor || '').trim();
+      if (!resolvedActor) {
+        return { ok: false, errorKey: 'selectUserPrompt', error: '請先選擇使用人' };
+      }
+
+      const nextQty = Math.max(0, roundQty(targetQty));
+      const beforeQty = roundQty(ab.quantity);
+      const delta = roundQty(nextQty - beforeQty);
+      if (delta === 0) return { ok: true, item: ab, unchanged: true };
+
+      ab.quantity = nextQty;
+      ab.version += 1;
+      ab.updatedAt = new Date().toISOString();
+
+      const log = pushAntibodyLog({
+        itemId: ab.id,
+        itemName: ab.name,
+        unit: ab.unit,
+        type: 'adjust',
+        delta,
+        beforeQty,
+        afterQty: nextQty,
+        actor: resolvedActor,
+        note,
+      });
+
+      commit({
+        op: 'abAdjust',
+        itemId: ab.id,
+        targetQty: nextQty,
+        actor: resolvedActor,
+        note: String(note || '').trim(),
+        logId: log.id,
+        createdAt: log.createdAt,
+      });
+      return { ok: true, item: ab, log };
+    },
+
+    addAntibody(payload, { actor = '' } = {}) {
+      const name = String(payload?.name || '').trim();
+      if (!name) return { ok: false, errorKey: 'errMissingName', error: '請填寫品項名稱' };
+
+      const unit = String(payload.unit || 'µL').trim() || 'µL';
+      const quantity = Math.max(0, roundQty(payload.quantity));
+      const minStock = Math.max(0, roundQty(payload.minStock));
+      const quickSteps = formatAbQuickStepsInput(payload.quickSteps, unit);
+
+      const ab = {
+        id: generateId('ab'),
+        name,
+        abType: String(payload.abType || '一抗').trim() || '一抗',
+        host: String(payload.host || 'Rabbit').trim() || 'Rabbit',
+        vendor: String(payload.vendor || '').trim(),
+        catalogNo: String(payload.catalogNo || '').trim(),
+        lotNo: String(payload.lotNo || '').trim(),
+        applications: String(payload.applications || '').trim(),
+        mw: String(payload.mw || '').trim(),
+        conjugate: String(payload.conjugate || '無標記').trim() || '無標記',
+        storageZone: String(payload.storageZone || '-20°C').trim() || '-20°C',
+        storageDetail: String(payload.storageDetail || '').trim(),
+        quantity,
+        unit,
+        minStock,
+        quickSteps,
+        note: String(payload.note || '').trim(),
+        updatedAt: new Date().toISOString(),
+        version: 1,
+        deletedAt: null,
+      };
+
+      state.antibodies.unshift(ab);
+      state.isSampleData = false;
+
+      const locNote = ab.storageDetail
+        ? `位置：${ab.storageZone} ${ab.storageDetail}`
+        : `位置：${ab.storageZone}`;
+      const log = pushAntibodyLog({
+        itemId: ab.id,
+        itemName: ab.name,
+        unit: ab.unit,
+        type: 'create',
+        delta: quantity,
+        beforeQty: 0,
+        afterQty: quantity,
+        actor,
+        note: locNote,
+      });
+
+      commit({
+        op: 'abAddItem',
+        item: { ...ab },
+        actor: log.actor,
+        note: locNote,
+        logId: log.id,
+        createdAt: log.createdAt,
+      });
+      return { ok: true, item: ab, log };
+    },
+
+    updateAntibody(abId, patch) {
+      const ab = findAntibody(abId);
+      if (!ab) return { ok: false, errorKey: 'errNotFound', error: '找不到該品項' };
+
+      const name = patch.name !== undefined ? String(patch.name).trim() : ab.name;
+      if (!name) return { ok: false, errorKey: 'errMissingName', error: '請填寫品項名稱' };
+
+      const cleanPatch = { name };
+      ab.name = name;
+      if (patch.abType !== undefined) ab.abType = cleanPatch.abType = String(patch.abType).trim() || '一抗';
+      if (patch.host !== undefined) ab.host = cleanPatch.host = String(patch.host).trim() || 'Rabbit';
+      if (patch.vendor !== undefined) ab.vendor = cleanPatch.vendor = String(patch.vendor).trim();
+      if (patch.catalogNo !== undefined) ab.catalogNo = cleanPatch.catalogNo = String(patch.catalogNo).trim();
+      if (patch.lotNo !== undefined) ab.lotNo = cleanPatch.lotNo = String(patch.lotNo).trim();
+      if (patch.applications !== undefined) {
+        ab.applications = cleanPatch.applications = String(patch.applications).trim();
+      }
+      if (patch.mw !== undefined) ab.mw = cleanPatch.mw = String(patch.mw).trim();
+      if (patch.conjugate !== undefined) {
+        ab.conjugate = cleanPatch.conjugate = String(patch.conjugate).trim() || '無標記';
+      }
+      if (patch.storageZone !== undefined) {
+        ab.storageZone = cleanPatch.storageZone = String(patch.storageZone).trim() || '-20°C';
+      }
+      if (patch.storageDetail !== undefined) {
+        ab.storageDetail = cleanPatch.storageDetail = String(patch.storageDetail).trim();
+      }
+      if (patch.unit !== undefined) {
+        ab.unit = cleanPatch.unit = String(patch.unit).trim() || 'µL';
+      }
+      if (patch.minStock !== undefined) {
+        ab.minStock = cleanPatch.minStock = Math.max(0, roundQty(patch.minStock));
+      }
+      if (patch.quickSteps !== undefined) {
+        ab.quickSteps = cleanPatch.quickSteps = formatAbQuickStepsInput(patch.quickSteps, ab.unit);
+      }
+      if (patch.note !== undefined) ab.note = cleanPatch.note = String(patch.note).trim();
+
+      ab.version += 1;
+      ab.updatedAt = new Date().toISOString();
+
+      commit({ op: 'abUpdateItem', itemId: ab.id, patch: cleanPatch });
+      return { ok: true, item: ab };
+    },
+
+    deleteAntibody(abId, { actor = '' } = {}) {
+      const idx = state.antibodies.findIndex((ab) => ab.id === abId);
+      if (idx === -1) return { ok: false, errorKey: 'errNotFound', error: '找不到該品項' };
+
+      const [removed] = state.antibodies.splice(idx, 1);
+      const deletedAt = new Date().toISOString();
+      state.deletedAntibodies.push({
+        id: removed.id,
+        name: removed.name,
+        deletedAt,
+        version: removed.version + 1,
+      });
+
+      const log = pushAntibodyLog({
+        itemId: removed.id,
+        itemName: removed.name,
+        unit: removed.unit,
+        type: 'delete',
+        delta: -removed.quantity,
+        beforeQty: removed.quantity,
+        afterQty: 0,
+        actor,
+        note: '後台移除品項',
+      });
+
+      commit({
+        op: 'abDeleteItem',
+        itemId: removed.id,
+        actor: log.actor,
+        logId: log.id,
+        createdAt: log.createdAt,
+      });
+      return { ok: true, removed, log };
+    },
+
     setActiveActor(name) {
       const clean = String(name || '').trim();
       state.activeActor = clean && state.actors.includes(clean) ? clean : '';
@@ -847,7 +1231,7 @@ export function createInventoryStore(
 
     clearAllData() {
       state = {
-        schemaVersion: 1,
+        schemaVersion: 2,
         updatedAt: new Date().toISOString(),
         isSampleData: false,
         actors: state.actors,
@@ -855,17 +1239,14 @@ export function createInventoryStore(
         items: [],
         deletedItems: [],
         logs: [],
+        antibodies: [],
+        deletedAntibodies: [],
+        antibodyLogs: [],
         pendingMutations: [],
       };
       commit({
         op: 'replaceAll',
-        state: {
-          items: state.items,
-          logs: state.logs,
-          actors: state.actors,
-          deletedItems: state.deletedItems,
-          isSampleData: false,
-        },
+        state: { ...snapshotForCloud(), isSampleData: false },
       });
     },
 
@@ -873,13 +1254,7 @@ export function createInventoryStore(
       state = createSampleState();
       commit({
         op: 'replaceAll',
-        state: {
-          items: state.items,
-          logs: state.logs,
-          actors: state.actors,
-          deletedItems: state.deletedItems,
-          isSampleData: true,
-        },
+        state: { ...snapshotForCloud(), isSampleData: true },
       });
     },
 
@@ -888,7 +1263,7 @@ export function createInventoryStore(
       const { pendingMutations: _ignored, ...safeState } = state;
       return {
         app: 'lab-inventory',
-        schemaVersion: 1,
+        schemaVersion: 2,
         exportedAt: new Date().toISOString(),
         state: safeState,
       };
@@ -907,15 +1282,12 @@ export function createInventoryStore(
       state.pendingMutations = [];
       commit({
         op: 'replaceAll',
-        state: {
-          items: state.items,
-          logs: state.logs,
-          actors: state.actors,
-          deletedItems: state.deletedItems,
-          isSampleData: state.isSampleData,
-        },
+        state: snapshotForCloud(),
       });
-      return { itemCount: state.items.length, logCount: state.logs.length };
+      return {
+        itemCount: state.items.length + state.antibodies.length,
+        logCount: state.logs.length + state.antibodyLogs.length,
+      };
     },
 
     syncNow() {
@@ -1015,6 +1387,76 @@ export function buildRestockSummaryText(items, lang = 'zh-TW') {
         qty: formatQty(item.quantity),
         unit: tUnit(lang, item.unit),
         min: formatQty(item.minStock),
+        loc,
+      })
+    );
+  });
+  return lines.join('\n');
+}
+
+export function buildAntibodiesCSV(antibodies, lang = 'zh-TW') {
+  const headers = t(lang, 'csvAbHeaders');
+  const rows = antibodies.map((ab) => {
+    const level = getStockLevel(ab);
+    const statusLabel =
+      level === 'empty'
+        ? t(lang, 'statusEmpty')
+        : level === 'low'
+        ? t(lang, 'statusLow')
+        : t(lang, 'statusOk');
+    return [
+      ab.name,
+      tAbType(lang, ab.abType),
+      tHost(lang, ab.host),
+      ab.vendor,
+      ab.catalogNo,
+      ab.lotNo,
+      ab.applications,
+      ab.mw,
+      tConjugate(lang, ab.conjugate),
+      tZone(lang, ab.storageZone),
+      tText(lang, ab.storageDetail),
+      formatQty(ab.quantity),
+      tUnit(lang, ab.unit),
+      formatQty(ab.minStock),
+      ab.quickSteps,
+      statusLabel,
+      tText(lang, ab.note),
+      ab.updatedAt,
+    ];
+  });
+  return toCSV(headers, rows);
+}
+
+export function buildAntibodyRestockSummaryText(antibodies, lang = 'zh-TW') {
+  const needRestock = antibodies.filter((ab) => getStockLevel(ab) !== 'ok');
+  const now = new Date();
+  const dateStr = now.toLocaleDateString(getLangMeta(lang).locale, {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  if (needRestock.length === 0) {
+    return t(lang, 'abRestockHeaderEmpty', { date: dateStr });
+  }
+
+  const lines = [t(lang, 'abRestockHeaderList', { date: dateStr, count: needRestock.length })];
+  needRestock.forEach((ab, index) => {
+    const status = getStockLevel(ab) === 'empty' ? t(lang, 'statusEmpty') : t(lang, 'statusLow');
+    const refParts = [ab.vendor, ab.catalogNo].filter(Boolean).join(' ');
+    const ref = refParts ? ` (${refParts})` : '';
+    const detail = tText(lang, ab.storageDetail);
+    const zone = tZone(lang, ab.storageZone);
+    const loc = detail ? `${zone} ${detail}` : zone;
+    lines.push(
+      t(lang, 'abRestockLine', {
+        index: index + 1,
+        status,
+        name: ab.name,
+        ref,
+        qty: formatQty(ab.quantity),
+        unit: tUnit(lang, ab.unit),
+        min: formatQty(ab.minStock),
         loc,
       })
     );
@@ -1188,17 +1630,18 @@ function createZipStore(entries) {
   return out;
 }
 
-export function buildExcelWorkbookBytes(items, logs, lang = 'zh-TW') {
-  const stockSheetName = escapeXml(
-    String(t(lang, 'xlsxSheetStock') || 'Inventory')
-      .replace(/[\\/?*[\]:]/g, '')
-      .slice(0, 31)
-  );
-  const logsSheetName = escapeXml(
-    String(t(lang, 'xlsxSheetLogs') || 'Logs')
-      .replace(/[\\/?*[\]:]/g, '')
-      .slice(0, 31)
-  );
+export function buildExcelWorkbookBytes(items, logs, antibodies = [], antibodyLogs = [], lang = 'zh-TW') {
+  const cleanSheetName = (raw, fallback) =>
+    escapeXml(
+      String(raw || fallback)
+        .replace(/[\\/?*[\]:]/g, '')
+        .slice(0, 31)
+    );
+
+  const stockSheetName = cleanSheetName(t(lang, 'xlsxSheetStock'), 'Inventory');
+  const logsSheetName = cleanSheetName(t(lang, 'xlsxSheetLogs'), 'Logs');
+  const abSheetName = cleanSheetName(t(lang, 'xlsxSheetAb'), 'Antibodies');
+  const abLogsSheetName = cleanSheetName(t(lang, 'xlsxSheetAbLogs'), 'Antibody Logs');
 
   const invHeaders = t(lang, 'csvInvHeaders');
   const invRows = items.map((item) => {
@@ -1225,20 +1668,54 @@ export function buildExcelWorkbookBytes(items, logs, lang = 'zh-TW') {
   });
 
   const logHeaders = t(lang, 'csvLogHeaders');
-  const logRows = logs.map((log) => [
-    log.createdAt,
-    tLogType(lang, log.type),
-    tText(lang, log.itemName),
-    roundQty(log.delta),
-    tUnit(lang, log.unit),
-    roundQty(log.beforeQty),
-    roundQty(log.afterQty),
-    tActor(lang, log.actor),
-    tText(lang, log.note),
-  ]);
+  const mapLogRows = (arr) =>
+    arr.map((log) => [
+      log.createdAt,
+      tLogType(lang, log.type),
+      tText(lang, log.itemName),
+      roundQty(log.delta),
+      tUnit(lang, log.unit),
+      roundQty(log.beforeQty),
+      roundQty(log.afterQty),
+      tActor(lang, log.actor),
+      tText(lang, log.note),
+    ]);
+
+  const abHeaders = t(lang, 'csvAbHeaders');
+  const abRows = antibodies.map((ab) => {
+    const level = getStockLevel(ab);
+    const statusLabel =
+      level === 'empty'
+        ? t(lang, 'statusEmpty')
+        : level === 'low'
+        ? t(lang, 'statusLow')
+        : t(lang, 'statusOk');
+    return [
+      ab.name,
+      tAbType(lang, ab.abType),
+      tHost(lang, ab.host),
+      ab.vendor,
+      ab.catalogNo,
+      ab.lotNo,
+      ab.applications,
+      ab.mw,
+      tConjugate(lang, ab.conjugate),
+      tZone(lang, ab.storageZone),
+      tText(lang, ab.storageDetail),
+      roundQty(ab.quantity),
+      tUnit(lang, ab.unit),
+      roundQty(ab.minStock),
+      ab.quickSteps,
+      statusLabel,
+      tText(lang, ab.note),
+      ab.updatedAt,
+    ];
+  });
 
   const sheet1Xml = buildWorksheetXml(invHeaders, invRows, [24, 16, 14, 16, 11, 8, 10, 11, 10, 26, 22]);
-  const sheet2Xml = buildWorksheetXml(logHeaders, logRows, [22, 12, 24, 11, 8, 10, 10, 14, 26]);
+  const sheet2Xml = buildWorksheetXml(logHeaders, mapLogRows(logs), [22, 12, 24, 11, 8, 10, 10, 14, 26]);
+  const sheet3Xml = buildWorksheetXml(abHeaders, abRows, [24, 10, 12, 14, 12, 14, 22, 10, 12, 10, 16, 10, 8, 10, 12, 10, 24, 22]);
+  const sheet4Xml = buildWorksheetXml(logHeaders, mapLogRows(antibodyLogs), [22, 12, 24, 11, 8, 10, 10, 14, 26]);
 
   const contentTypesXml =
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
@@ -1249,6 +1726,8 @@ export function buildExcelWorkbookBytes(items, logs, lang = 'zh-TW') {
     '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
     '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
     '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+    '<Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+    '<Override PartName="/xl/worksheets/sheet4.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
     '</Types>';
 
   const rootRelsXml =
@@ -1263,6 +1742,8 @@ export function buildExcelWorkbookBytes(items, logs, lang = 'zh-TW') {
     '<sheets>' +
     `<sheet name="${stockSheetName}" sheetId="1" r:id="rId1"/>` +
     `<sheet name="${logsSheetName}" sheetId="2" r:id="rId2"/>` +
+    `<sheet name="${abSheetName}" sheetId="3" r:id="rId3"/>` +
+    `<sheet name="${abLogsSheetName}" sheetId="4" r:id="rId4"/>` +
     '</sheets>' +
     '</workbook>';
 
@@ -1271,7 +1752,9 @@ export function buildExcelWorkbookBytes(items, logs, lang = 'zh-TW') {
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
     '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
     '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>' +
-    '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+    '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>' +
+    '<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet4.xml"/>' +
+    '<Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
     '</Relationships>';
 
   const stylesXml =
@@ -1302,5 +1785,7 @@ export function buildExcelWorkbookBytes(items, logs, lang = 'zh-TW') {
     { name: 'xl/styles.xml', content: stylesXml },
     { name: 'xl/worksheets/sheet1.xml', content: sheet1Xml },
     { name: 'xl/worksheets/sheet2.xml', content: sheet2Xml },
+    { name: 'xl/worksheets/sheet3.xml', content: sheet3Xml },
+    { name: 'xl/worksheets/sheet4.xml', content: sheet4Xml },
   ]);
 }

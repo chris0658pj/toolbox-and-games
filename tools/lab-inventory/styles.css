@@ -32,6 +32,13 @@
   --shadow-md: 0 8px 28px rgba(15, 23, 42, 0.14);
 }
 
+body[data-section="antibody"][data-mode="front"] {
+  --accent: #7c3aed;
+  --accent-strong: #6d28d9;
+  --accent-soft: #ede9fe;
+  --accent-text: #5b21b6;
+}
+
 body[data-mode="admin"] {
   --accent: #4338ca;
   --accent-strong: #3730a3;
@@ -269,6 +276,44 @@ textarea {
   .hide-xs {
     display: inline;
   }
+}
+
+/* Section Switcher (Supplies vs Antibodies) */
+.section-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+
+.section-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.section-tab.is-active[data-section-tab="inventory"] {
+  background: #f0fdfa;
+  border-color: #0d9488;
+  color: #0f766e;
+}
+
+.section-tab.is-active[data-section-tab="antibody"] {
+  background: #f5f3ff;
+  border-color: #7c3aed;
+  color: #6d28d9;
 }
 
 /* Mode tabs */
@@ -670,6 +715,14 @@ textarea {
   font-size: 0.8rem;
 }
 
+body[data-section="antibody"] .btn-primary {
+  background: #7c3aed;
+}
+
+body[data-section="antibody"] .btn-primary:hover:not(:disabled) {
+  background: #6d28d9;
+}
+
 .btn-primary {
   background: #0d9488;
   color: #ffffff;
@@ -809,6 +862,134 @@ textarea {
   font-size: 0.72rem;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.badge-abtype {
+  background: #ede9fe;
+  color: #5b21b6;
+}
+
+.badge-abtype.is-secondary {
+  background: #fce7f3;
+  color: #9d174d;
+}
+
+.badge-host {
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.badge-conj {
+  background: #cffafe;
+  color: #0e7490;
+}
+
+.badge-conj.is-fluor {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.badge-conj.is-enzyme {
+  background: #ffedd5;
+  color: #9a3412;
+}
+
+.badge-mw {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+}
+
+.ab-specs {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  line-height: 1.35;
+  min-width: 0;
+}
+
+.ab-spec-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ab-spec-label {
+  color: var(--ink-soft);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.card-actions-multi {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+  min-width: 0;
+}
+
+.quick-step-group {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.btn-quick-step {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 42px;
+  padding: 6px 6px;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-custom-full {
+  width: 100%;
+  min-height: 36px;
+  font-size: 0.82rem;
+}
+
+.modal-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.modal-item-meta {
+  font-size: 0.74rem;
+  color: var(--ink-soft);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.logs-switcher {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: #e2e8f0;
+}
+
+.logs-switcher .chip {
+  min-height: 30px;
+  border: none;
+  background: transparent;
+}
+
+.logs-switcher .chip.is-active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
 }
 
 .badge-cat {

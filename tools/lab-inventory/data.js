@@ -1,7 +1,7 @@
 export const CATEGORIES = [
   '耗材',
   '試劑',
-  '抗體與酵素',
+  '酵素與蛋白',
   '塑膠器皿',
   '緩衝液與溶劑',
   '其他',
@@ -22,6 +22,48 @@ export const ZONE_MAP = Object.fromEntries(
 
 export const COMMON_UNITS = ['盒', '箱', '包', '瓶', '支', '管', '張', '片', '組', 'mL', 'L', 'g', 'mg'];
 
+// ====== Antibody Module Constants ======
+
+export const AB_TYPES = ['一抗', '二抗', '其他'];
+
+export const HOST_SPECIES = [
+  'Rabbit',
+  'Mouse',
+  'Goat',
+  'Rat',
+  'Chicken',
+  'Donkey',
+  'Guinea Pig',
+  'Sheep',
+  '其他',
+];
+
+export const CONJUGATES = [
+  '無標記',
+  'HRP',
+  'AP',
+  'Biotin',
+  'AF488',
+  'AF555',
+  'AF594',
+  'AF647',
+  'FITC',
+  'PE',
+  'APC',
+  'Cy3',
+  'Cy5',
+  '其他',
+];
+
+export const AB_STORAGE_ZONES = [
+  { value: '-80°C', label: '-80°C', className: 'zone-m80' },
+  { value: '-20°C', label: '-20°C', className: 'zone-m20' },
+  { value: '4°C', label: '4°C', className: 'zone-4c' },
+  { value: '其他', label: '其他', className: 'zone-other' },
+];
+
+export const AB_UNITS = ['µL', 'mL', '管'];
+
 export const LOG_TYPE_META = {
   use: { label: '領用', badgeClass: 'log-use' },
   restock: { label: '補貨', badgeClass: 'log-restock' },
@@ -39,6 +81,46 @@ export function roundQty(value) {
 export function formatQty(value) {
   const rounded = roundQty(value);
   return Number.isInteger(rounded) ? String(rounded) : String(rounded);
+}
+
+export function getDefaultAbQuickSteps(unit = 'µL') {
+  if (unit === 'mL') return [0.1, 0.5, 1];
+  if (unit === '管') return [1];
+  return [1, 5, 10];
+}
+
+export function getDefaultAbMinStock(unit = 'µL') {
+  if (unit === 'mL') return 0.5;
+  if (unit === '管') return 1;
+  return 20;
+}
+
+export function getDefaultAbRestockStep(unit = 'µL') {
+  return unit === 'µL' ? 100 : 1;
+}
+
+export function parseAbQuickSteps(raw, unit = 'µL') {
+  const parts = Array.isArray(raw)
+    ? raw
+    : String(raw ?? '')
+        .split(/[,，、;\s/]+/)
+        .filter(Boolean);
+
+  const seen = new Set();
+  const result = [];
+  for (const part of parts) {
+    const val = roundQty(part);
+    if (val > 0 && !seen.has(val)) {
+      seen.add(val);
+      result.push(val);
+      if (result.length >= 3) break;
+    }
+  }
+  return result.length > 0 ? result : getDefaultAbQuickSteps(unit);
+}
+
+export function formatAbQuickStepsInput(raw, unit = 'µL') {
+  return parseAbQuickSteps(raw, unit).map(formatQty).join(', ');
 }
 
 export function getStockLevel(item) {
@@ -95,7 +177,7 @@ export function createSampleState() {
     {
       id: 'item-taq',
       name: 'Taq DNA Polymerase',
-      category: '抗體與酵素',
+      category: '酵素與蛋白',
       storageZone: '-20°C',
       storageDetail: '1 號冰櫃上格',
       quantity: 2,
@@ -229,7 +311,7 @@ export function createSampleState() {
   ];
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     updatedAt: new Date(now).toISOString(),
     isSampleData: true,
     actors: ['值班人員'],
@@ -237,6 +319,10 @@ export function createSampleState() {
     items,
     deletedItems: [],
     logs,
+    // Antibody module starts completely empty (no sample antibodies)
+    antibodies: [],
+    deletedAntibodies: [],
+    antibodyLogs: [],
     pendingMutations: [],
   };
 }

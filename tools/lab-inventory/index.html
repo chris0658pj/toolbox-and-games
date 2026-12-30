@@ -20,7 +20,7 @@
     <link rel="stylesheet" href="./styles.css" />
     <title>實驗室庫存管家</title>
   </head>
-  <body data-mode="front">
+  <body data-mode="front" data-section="inventory">
     <div class="mode-strip" aria-hidden="true"></div>
 
     <div class="app-shell">
@@ -76,6 +76,29 @@
         </div>
       </header>
 
+      <nav class="section-tabs" role="tablist" aria-label="模組切換">
+        <button
+          class="section-tab is-active"
+          type="button"
+          role="tab"
+          data-section-tab="inventory"
+          aria-selected="true"
+        >
+          <span data-i18n="sectionInventory">🧪 耗材・試劑</span>
+          <span class="tab-badge" id="inv-alert-badge" hidden>0</span>
+        </button>
+        <button
+          class="section-tab"
+          type="button"
+          role="tab"
+          data-section-tab="antibody"
+          aria-selected="false"
+        >
+          <span data-i18n="sectionAntibody">🧬 抗體用量</span>
+          <span class="tab-badge" id="ab-alert-badge" hidden>0</span>
+        </button>
+      </nav>
+
       <nav class="mode-tabs" role="tablist" aria-label="功能切換">
         <button
           class="mode-tab is-active"
@@ -128,7 +151,10 @@
         </div>
         <div class="modal-body">
           <div class="modal-item-summary">
-            <strong id="checkout-item-name"></strong>
+            <div class="modal-item-main">
+              <strong id="checkout-item-name"></strong>
+              <small id="checkout-item-meta" class="modal-item-meta"></small>
+            </div>
             <span id="checkout-item-stock"></span>
           </div>
           <label class="field">
@@ -225,6 +251,117 @@
         <div class="modal-foot">
           <button type="button" class="btn btn-soft" data-close-dialog="item-dialog" data-i18n="cancel">取消</button>
           <button type="submit" class="btn btn-admin" id="item-submit-btn" data-i18n="saveItem">儲存品項</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Add / Edit Antibody Dialog -->
+    <dialog id="ab-dialog" class="modal">
+      <form method="dialog" class="modal-card" id="ab-form">
+        <div class="modal-head">
+          <h2 id="ab-dialog-title">新增抗體</h2>
+          <button type="button" class="modal-close" data-close-dialog="ab-dialog" data-i18n-aria="closeAria" aria-label="關閉">✕</button>
+        </div>
+        <div class="modal-body">
+          <label class="field">
+            <span data-i18n="abNameLabel">抗體名稱 *</span>
+            <input id="ab-name" type="text" maxlength="80" data-i18n-placeholder="abNamePlaceholder" placeholder="例如：Anti-GAPDH (14C10)" required />
+          </label>
+
+          <div class="field-grid-2">
+            <label class="field">
+              <span data-i18n="abTypeLabel">類別</span>
+              <select id="ab-type"></select>
+            </label>
+            <label class="field">
+              <span data-i18n="abHostLabel">宿主</span>
+              <select id="ab-host"></select>
+            </label>
+          </div>
+
+          <div class="field-grid-2">
+            <label class="field">
+              <span data-i18n="abVendorLabel">廠牌（選填）</span>
+              <input id="ab-vendor" type="text" maxlength="40" data-i18n-placeholder="abVendorPlaceholder" placeholder="例如：CST、Abcam" />
+            </label>
+            <label class="field">
+              <span data-i18n="abCatalogLabel">貨號 Cat.#（選填）</span>
+              <input id="ab-catalog" type="text" maxlength="40" data-i18n-placeholder="abCatalogPlaceholder" placeholder="例如：#2118" />
+            </label>
+          </div>
+
+          <div class="field-grid-2">
+            <label class="field">
+              <span data-i18n="abLotLabel">批號 Lot #（選填）</span>
+              <input id="ab-lot" type="text" maxlength="40" data-i18n-placeholder="abLotPlaceholder" placeholder="例如：Lot 14" />
+            </label>
+            <label class="field">
+              <span data-i18n="abMwLabel">目標分子量（選填）</span>
+              <input id="ab-mw" type="text" maxlength="30" data-i18n-placeholder="abMwPlaceholder" placeholder="例如：37 kDa" />
+            </label>
+          </div>
+
+          <div class="field-grid-2">
+            <label class="field">
+              <span data-i18n="abConjugateLabel">偶聯標記</span>
+              <select id="ab-conjugate"></select>
+            </label>
+            <label class="field">
+              <span data-i18n="itemZoneLabel">溫層／存放區</span>
+              <select id="ab-zone"></select>
+            </label>
+          </div>
+
+          <label class="field">
+            <span data-i18n="abAppsLabel">適用實驗與建議稀釋比（選填）</span>
+            <input id="ab-applications" type="text" maxlength="80" data-i18n-placeholder="abAppsPlaceholder" placeholder="例如：WB 1:1000, IF 1:200" />
+          </label>
+
+          <label class="field">
+            <span data-i18n="itemLocDetailLabel">詳細存放位置（選填）</span>
+            <input id="ab-location-detail" type="text" maxlength="40" data-i18n-placeholder="itemLocDetailPlaceholder" placeholder="例如：Box A-1" />
+          </label>
+
+          <div class="field-grid-2">
+            <label class="field">
+              <span id="ab-qty-label" data-i18n="itemInitQtyLabel">初始數量</span>
+              <div class="stepper-row stepper-compact">
+                <button type="button" class="btn btn-soft stepper-btn" data-step-target="ab-qty" data-step-delta="-1">−1</button>
+                <input id="ab-qty" type="number" inputmode="decimal" min="0" step="any" value="100" />
+                <button type="button" class="btn btn-soft stepper-btn" data-step-target="ab-qty" data-step-delta="1">+1</button>
+              </div>
+            </label>
+            <label class="field">
+              <span data-i18n="itemUnitLabel">單位</span>
+              <select id="ab-unit" required></select>
+            </label>
+          </div>
+
+          <label class="field">
+            <span data-i18n="itemActorLabel">操作人員</span>
+            <select id="ab-actor"></select>
+          </label>
+
+          <div class="field-grid-2">
+            <label class="field">
+              <span data-i18n="itemMinLabel">低庫存警戒值</span>
+              <input id="ab-min" type="number" inputmode="decimal" min="0" step="any" value="20" />
+            </label>
+            <label class="field">
+              <span data-i18n="abQuickStepsLabel">快扣按鈕（逗號分隔，最多 3 組）</span>
+              <input id="ab-quick-steps" type="text" maxlength="30" data-i18n-placeholder="abQuickStepsPlaceholder" placeholder="1, 5, 10" />
+            </label>
+          </div>
+
+          <label class="field">
+            <span data-i18n="noteOptional">備註（選填）</span>
+            <input id="ab-note" type="text" maxlength="100" />
+          </label>
+          <p class="form-error" id="ab-error" hidden></p>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-soft" data-close-dialog="ab-dialog" data-i18n="cancel">取消</button>
+          <button type="submit" class="btn btn-admin" id="ab-submit-btn" data-i18n="abSaveBtn">儲存抗體</button>
         </div>
       </form>
     </dialog>

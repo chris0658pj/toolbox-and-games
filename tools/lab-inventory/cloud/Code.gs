@@ -1,13 +1,17 @@
 /**
- * 實驗室庫存管家 — Google Sheets 即時同步 + Google Drive 每日定時備份後端
+ * 實驗室庫存管家（耗材試劑 + 抗體用量整合版）— Google Sheets 即時同步 + Google Drive 每日定時備份後端
  *
- * 使用方式：
+ * 首次設定：
  * 1. 建立一份新的空白 Google 試算表
  * 2. 擴充功能 → Apps Script → 將本檔案完整貼上取代 Code.gs
  * 3. 修改下方 LAB_KEY 為你自己的專屬通行碼（必填）
  * 4. 在上方函式下拉選單選擇 `setupDailyBackupTrigger` 並按「執行」（授權後即自動建分頁並啟用每晚 23:00 備份）
  * 5. 部署 → 新增部署作業 → 網頁應用程式（執行身分：我；誰可以存取：所有人）→ 複製 /exec 網址
- * 6. 貼入 App 的「💾 備份與雲端同步」→ 連線完成後即可一鍵複製「成員分享連結」
+ *
+ * 已部署舊版原地升級（保留原 /exec 網址、成員分享連結與所有舊庫存資料）：
+ * 1. 將本檔案貼上取代原本的 Code.gs（記得填回你原本設定的 LAB_KEY！）
+ * 2. 按「💾 儲存」
+ * 3. 點右上角「部署 → 管理部署作業 → 點選編輯（鉛筆圖示）→ 版本改選『新版本』→ 部署」即完成！
  */
 
 // ====== 基本設定（請務必修改 LAB_KEY） ======
@@ -21,6 +25,8 @@ const MAX_PROCESSED_OPS = 200;
 
 const SHEET_ITEMS = 'Items';
 const SHEET_LOGS = 'Logs';
+const SHEET_ANTIBODIES = 'Antibodies';
+const SHEET_AB_LOGS = 'AntibodyLogs';
 const SHEET_META = 'Meta';
 
 const ITEMS_HEADERS = [
@@ -33,6 +39,29 @@ const ITEMS_HEADERS = [
   'unit',
   'minStock',
   'quickStep',
+  'note',
+  'updatedAt',
+  'version',
+  'deletedAt',
+];
+
+const ANTIBODIES_HEADERS = [
+  'id',
+  'name',
+  'abType',
+  'host',
+  'vendor',
+  'catalogNo',
+  'lotNo',
+  'applications',
+  'mw',
+  'conjugate',
+  'storageZone',
+  'storageDetail',
+  'quantity',
+  'unit',
+  'minStock',
+  'quickSteps',
   'note',
   'updatedAt',
   'version',
@@ -76,6 +105,12 @@ function genId(prefix) {
   );
 }
 
+function defaultAbQuickSteps(unit) {
+  if (unit === 'mL') return '0.1, 0.5, 1';
+  if (unit === '管') return '1';
+  return '1, 5, 10';
+}
+
 function authorize(key) {
   if (!LAB_KEY || LAB_KEY === 'CHANGE_ME_LAB_KEY') {
     return {
@@ -89,37 +124,26 @@ function authorize(key) {
   return { ok: true };
 }
 
+function ensureSheet(ss, name, headers) {
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
 function ensureSheets() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-
-  let itemsSheet = ss.getSheetByName(SHEET_ITEMS);
-  if (!itemsSheet) {
-    itemsSheet = ss.insertSheet(SHEET_ITEMS);
-  }
-  if (itemsSheet.getLastRow() === 0) {
-    itemsSheet.getRange(1, 1, 1, ITEMS_HEADERS.length).setValues([ITEMS_HEADERS]);
-    itemsSheet.setFrozenRows(1);
-  }
-
-  let logsSheet = ss.getSheetByName(SHEET_LOGS);
-  if (!logsSheet) {
-    logsSheet = ss.insertSheet(SHEET_LOGS);
-  }
-  if (logsSheet.getLastRow() === 0) {
-    logsSheet.getRange(1, 1, 1, LOGS_HEADERS.length).setValues([LOGS_HEADERS]);
-    logsSheet.setFrozenRows(1);
-  }
-
-  let metaSheet = ss.getSheetByName(SHEET_META);
-  if (!metaSheet) {
-    metaSheet = ss.insertSheet(SHEET_META);
-  }
-  if (metaSheet.getLastRow() === 0) {
-    metaSheet.getRange(1, 1, 1, 2).setValues([['key', 'value']]);
-    metaSheet.setFrozenRows(1);
-  }
-
-  return { ss, itemsSheet, logsSheet, metaSheet };
+  const itemsSheet = ensureSheet(ss, SHEET_ITEMS, ITEMS_HEADERS);
+  const logsSheet = ensureSheet(ss, SHEET_LOGS, LOGS_HEADERS);
+  const abSheet = ensureSheet(ss, SHEET_ANTIBODIES, ANTIBODIES_HEADERS);
+  const abLogsSheet = ensureSheet(ss, SHEET_AB_LOGS, LOGS_HEADERS);
+  const metaSheet = ensureSheet(ss, SHEET_META, ['key', 'value']);
+  return { ss, itemsSheet, logsSheet, abSheet, abLogsSheet, metaSheet };
 }
 
 function readMetaMap(metaSheet) {
@@ -197,6 +221,75 @@ function writeItems(itemsSheet, items) {
   itemsSheet.getRange(1, 1, rows.length, ITEMS_HEADERS.length).setValues(rows);
 }
 
+function readAntibodies(abSheet) {
+  const lastRow = abSheet.getLastRow();
+  if (lastRow <= 1) return [];
+  const rows = abSheet.getRange(2, 1, lastRow - 1, ANTIBODIES_HEADERS.length).getValues();
+  const list = [];
+  for (let i = 0; i < rows.length; i += 1) {
+    const r = rows[i];
+    const id = String(r[0] || '').trim();
+    const name = String(r[1] || '').trim();
+    if (!id || !name) continue;
+    const unit = String(r[13] || 'µL').trim() || 'µL';
+    list.push({
+      id,
+      name,
+      abType: String(r[2] || '一抗'),
+      host: String(r[3] || 'Rabbit'),
+      vendor: String(r[4] || ''),
+      catalogNo: String(r[5] || ''),
+      lotNo: String(r[6] || ''),
+      applications: String(r[7] || ''),
+      mw: String(r[8] || ''),
+      conjugate: String(r[9] || '無標記'),
+      storageZone: String(r[10] || '-20°C'),
+      storageDetail: String(r[11] || ''),
+      quantity: Math.max(0, roundQty(r[12])),
+      unit,
+      minStock: Math.max(0, roundQty(r[14])),
+      quickSteps: String(r[15] || defaultAbQuickSteps(unit)),
+      note: String(r[16] || ''),
+      updatedAt: r[17] instanceof Date ? r[17].toISOString() : String(r[17] || new Date().toISOString()),
+      version: Number(r[18]) > 0 ? Math.floor(Number(r[18])) : 1,
+      deletedAt: r[19] ? (r[19] instanceof Date ? r[19].toISOString() : String(r[19])) : null,
+    });
+  }
+  return list;
+}
+
+function writeAntibodies(abSheet, antibodies) {
+  abSheet.clearContents();
+  const rows = [ANTIBODIES_HEADERS];
+  for (let i = 0; i < antibodies.length; i += 1) {
+    const ab = antibodies[i];
+    const unit = ab.unit || 'µL';
+    rows.push([
+      ab.id,
+      ab.name,
+      ab.abType || '一抗',
+      ab.host || 'Rabbit',
+      ab.vendor || '',
+      ab.catalogNo || '',
+      ab.lotNo || '',
+      ab.applications || '',
+      ab.mw || '',
+      ab.conjugate || '無標記',
+      ab.storageZone || '-20°C',
+      ab.storageDetail || '',
+      roundQty(ab.quantity),
+      unit,
+      Math.max(0, roundQty(ab.minStock)),
+      ab.quickSteps || defaultAbQuickSteps(unit),
+      ab.note || '',
+      ab.updatedAt || new Date().toISOString(),
+      Number(ab.version) > 0 ? Math.floor(Number(ab.version)) : 1,
+      ab.deletedAt || '',
+    ]);
+  }
+  abSheet.getRange(1, 1, rows.length, ANTIBODIES_HEADERS.length).setValues(rows);
+}
+
 function readLogs(logsSheet) {
   const lastRow = logsSheet.getLastRow();
   if (lastRow <= 1) return [];
@@ -256,24 +349,30 @@ function safeJsonParse(str, fallback) {
   }
 }
 
-function buildStateObject(itemsSheet, logsSheet, metaSheet) {
-  const meta = readMetaMap(metaSheet);
-  const items = readItems(itemsSheet).filter((it) => !it.deletedAt);
-  const logs = readLogs(logsSheet);
+function buildStateObject(sheets) {
+  const meta = readMetaMap(sheets.metaSheet);
+  const items = readItems(sheets.itemsSheet).filter((it) => !it.deletedAt);
+  const logs = readLogs(sheets.logsSheet);
+  const antibodies = readAntibodies(sheets.abSheet).filter((ab) => !ab.deletedAt);
+  const antibodyLogs = readLogs(sheets.abLogsSheet);
   const actors = safeJsonParse(meta.actors, []);
   const deletedItems = safeJsonParse(meta.deletedItems, []);
+  const deletedAntibodies = safeJsonParse(meta.deletedAntibodies, []);
   const isSampleData = meta.isSampleData === 'true';
   const updatedAt = meta.updatedAt || new Date().toISOString();
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     updatedAt,
     isSampleData,
     actors: Array.isArray(actors) ? actors : [],
-    activeActor: Array.isArray(actors) && actors.length > 0 ? actors[0] : '',
+    activeActor: '',
     items,
     deletedItems: Array.isArray(deletedItems) ? deletedItems : [],
     logs,
+    antibodies,
+    deletedAntibodies: Array.isArray(deletedAntibodies) ? deletedAntibodies : [],
+    antibodyLogs,
     pendingMutations: [],
   };
 }
@@ -289,10 +388,15 @@ function doGet(e) {
       return jsonResponse({ ok: true, serverTime: new Date().toISOString() });
     }
 
-    const { itemsSheet, logsSheet, metaSheet } = ensureSheets();
-    const state = buildStateObject(itemsSheet, logsSheet, metaSheet);
-    const meta = readMetaMap(metaSheet);
-    const isEmpty = !meta.updatedAt && state.items.length === 0 && state.logs.length === 0;
+    const sheets = ensureSheets();
+    const state = buildStateObject(sheets);
+    const meta = readMetaMap(sheets.metaSheet);
+    const isEmpty =
+      !meta.updatedAt &&
+      state.items.length === 0 &&
+      state.logs.length === 0 &&
+      state.antibodies.length === 0 &&
+      state.antibodyLogs.length === 0;
 
     return jsonResponse({
       ok: true,
@@ -320,38 +424,45 @@ function doPost(e) {
     const auth = authorize(body.key);
     if (!auth.ok) return jsonResponse(auth);
 
-    const { itemsSheet, logsSheet, metaSheet } = ensureSheets();
-    const meta = readMetaMap(metaSheet);
+    const sheets = ensureSheets();
+    const meta = readMetaMap(sheets.metaSheet);
     const processedOps = safeJsonParse(meta.processedOps, []);
     const opId = String(body.opId || '').trim();
     const op = String(body.op || '').trim();
 
-    // Idempotency guard: if this opId already ran, return current state cleanly
     if (opId && processedOps.indexOf(opId) !== -1) {
       return jsonResponse({
         ok: true,
         duplicate: true,
-        state: buildStateObject(itemsSheet, logsSheet, metaSheet),
+        state: buildStateObject(sheets),
         serverTime: new Date().toISOString(),
       });
     }
 
-    let items = readItems(itemsSheet);
-    let logs = readLogs(logsSheet);
+    let items = readItems(sheets.itemsSheet);
+    let logs = readLogs(sheets.logsSheet);
+    let antibodies = readAntibodies(sheets.abSheet);
+    let antibodyLogs = readLogs(sheets.abLogsSheet);
     let actors = safeJsonParse(meta.actors, []);
     if (!Array.isArray(actors)) actors = [];
     let deletedItems = safeJsonParse(meta.deletedItems, []);
     if (!Array.isArray(deletedItems)) deletedItems = [];
+    let deletedAntibodies = safeJsonParse(meta.deletedAntibodies, []);
+    if (!Array.isArray(deletedAntibodies)) deletedAntibodies = [];
     let isSampleData = meta.isSampleData === 'true';
 
     const nowIso = new Date().toISOString();
     let itemsDirty = false;
     let logsDirty = false;
+    let abDirty = false;
+    let abLogsDirty = false;
 
     const findItem = (id) => items.find((it) => it.id === id && !it.deletedAt) || null;
-    const pushLog = (entry) => {
-      logs.unshift({
-        id: entry.id || genId('log'),
+    const findAb = (id) => antibodies.find((ab) => ab.id === id && !ab.deletedAt) || null;
+
+    const pushLog = (target, entry) => {
+      const logObj = {
+        id: entry.id || genId(target === 'ab' ? 'ablog' : 'log'),
         itemId: entry.itemId || '',
         itemName: entry.itemName || '',
         unit: entry.unit || '',
@@ -363,9 +474,16 @@ function doPost(e) {
         note: String(entry.note || '').trim(),
         createdAt: entry.createdAt || nowIso,
         synced: true,
-      });
-      if (logs.length > MAX_LOGS) logs = logs.slice(0, MAX_LOGS);
-      logsDirty = true;
+      };
+      if (target === 'ab') {
+        antibodyLogs.unshift(logObj);
+        if (antibodyLogs.length > MAX_LOGS) antibodyLogs = antibodyLogs.slice(0, MAX_LOGS);
+        abLogsDirty = true;
+      } else {
+        logs.unshift(logObj);
+        if (logs.length > MAX_LOGS) logs = logs.slice(0, MAX_LOGS);
+        logsDirty = true;
+      }
     };
 
     if (op === 'use') {
@@ -374,18 +492,17 @@ function doPost(e) {
       if (it && reqAmt > 0 && it.quantity > 0) {
         const beforeQty = roundQty(it.quantity);
         const afterQty = Math.max(0, roundQty(beforeQty - reqAmt));
-        const actualDelta = roundQty(afterQty - beforeQty);
         it.quantity = afterQty;
         it.version = (it.version || 1) + 1;
         it.updatedAt = nowIso;
         itemsDirty = true;
-        pushLog({
+        pushLog('inv', {
           id: body.logId,
           itemId: it.id,
           itemName: it.name,
           unit: it.unit,
           type: 'use',
-          delta: actualDelta,
+          delta: roundQty(afterQty - beforeQty),
           beforeQty,
           afterQty,
           actor: body.actor,
@@ -403,7 +520,7 @@ function doPost(e) {
         it.version = (it.version || 1) + 1;
         it.updatedAt = nowIso;
         itemsDirty = true;
-        pushLog({
+        pushLog('inv', {
           id: body.logId,
           itemId: it.id,
           itemName: it.name,
@@ -428,7 +545,7 @@ function doPost(e) {
           it.version = (it.version || 1) + 1;
           it.updatedAt = nowIso;
           itemsDirty = true;
-          pushLog({
+          pushLog('inv', {
             id: body.logId,
             itemId: it.id,
             itemName: it.name,
@@ -461,8 +578,7 @@ function doPost(e) {
       }
     } else if (op === 'addItem' && body.item) {
       const src = body.item;
-      const existing = items.find((x) => x.id === src.id);
-      if (!existing && String(src.name || '').trim()) {
+      if (!items.find((x) => x.id === src.id) && String(src.name || '').trim()) {
         const item = {
           id: src.id || genId('item'),
           name: String(src.name).trim(),
@@ -481,7 +597,7 @@ function doPost(e) {
         items.unshift(item);
         isSampleData = false;
         itemsDirty = true;
-        pushLog({
+        pushLog('inv', {
           id: body.logId,
           itemId: item.id,
           itemName: item.name,
@@ -522,7 +638,188 @@ function doPost(e) {
           version: (removed.version || 1) + 1,
         });
         itemsDirty = true;
-        pushLog({
+        pushLog('inv', {
+          id: body.logId,
+          itemId: removed.id,
+          itemName: removed.name,
+          unit: removed.unit,
+          type: 'delete',
+          delta: -removed.quantity,
+          beforeQty: removed.quantity,
+          afterQty: 0,
+          actor: body.actor,
+          note: '後台移除品項',
+          createdAt: body.createdAt,
+        });
+      }
+    } else if (op === 'abUse') {
+      const ab = findAb(body.itemId);
+      const reqAmt = roundQty(body.amount);
+      if (ab && reqAmt > 0 && ab.quantity > 0) {
+        const beforeQty = roundQty(ab.quantity);
+        const afterQty = Math.max(0, roundQty(beforeQty - reqAmt));
+        ab.quantity = afterQty;
+        ab.version = (ab.version || 1) + 1;
+        ab.updatedAt = nowIso;
+        abDirty = true;
+        pushLog('ab', {
+          id: body.logId,
+          itemId: ab.id,
+          itemName: ab.name,
+          unit: ab.unit,
+          type: 'use',
+          delta: roundQty(afterQty - beforeQty),
+          beforeQty,
+          afterQty,
+          actor: body.actor,
+          note: body.note,
+          createdAt: body.createdAt,
+        });
+      }
+    } else if (op === 'abRestock') {
+      const ab = findAb(body.itemId);
+      const addAmt = roundQty(body.amount);
+      if (ab && addAmt > 0) {
+        const beforeQty = roundQty(ab.quantity);
+        const afterQty = roundQty(beforeQty + addAmt);
+        ab.quantity = afterQty;
+        ab.version = (ab.version || 1) + 1;
+        ab.updatedAt = nowIso;
+        abDirty = true;
+        pushLog('ab', {
+          id: body.logId,
+          itemId: ab.id,
+          itemName: ab.name,
+          unit: ab.unit,
+          type: 'restock',
+          delta: addAmt,
+          beforeQty,
+          afterQty,
+          actor: body.actor,
+          note: body.note,
+          createdAt: body.createdAt,
+        });
+      }
+    } else if (op === 'abAdjust') {
+      const ab = findAb(body.itemId);
+      if (ab) {
+        const beforeQty = roundQty(ab.quantity);
+        const nextQty = Math.max(0, roundQty(body.targetQty));
+        const delta = roundQty(nextQty - beforeQty);
+        if (delta !== 0) {
+          ab.quantity = nextQty;
+          ab.version = (ab.version || 1) + 1;
+          ab.updatedAt = nowIso;
+          abDirty = true;
+          pushLog('ab', {
+            id: body.logId,
+            itemId: ab.id,
+            itemName: ab.name,
+            unit: ab.unit,
+            type: 'adjust',
+            delta,
+            beforeQty,
+            afterQty: nextQty,
+            actor: body.actor,
+            note: body.note,
+            createdAt: body.createdAt,
+          });
+        }
+      }
+    } else if (op === 'abUndo') {
+      const idx = antibodyLogs.findIndex((l) => l.id === body.logId);
+      if (idx !== -1) {
+        const log = antibodyLogs[idx];
+        if (log.type === 'use' || log.type === 'restock' || log.type === 'adjust') {
+          const ab = findAb(log.itemId);
+          if (ab) {
+            ab.quantity = Math.max(0, roundQty(ab.quantity - log.delta));
+            ab.version = (ab.version || 1) + 1;
+            ab.updatedAt = nowIso;
+            abDirty = true;
+          }
+          antibodyLogs.splice(idx, 1);
+          abLogsDirty = true;
+        }
+      }
+    } else if (op === 'abAddItem' && body.item) {
+      const src = body.item;
+      if (!antibodies.find((x) => x.id === src.id) && String(src.name || '').trim()) {
+        const unit = String(src.unit || 'µL').trim() || 'µL';
+        const ab = {
+          id: src.id || genId('ab'),
+          name: String(src.name).trim(),
+          abType: String(src.abType || '一抗'),
+          host: String(src.host || 'Rabbit'),
+          vendor: String(src.vendor || ''),
+          catalogNo: String(src.catalogNo || ''),
+          lotNo: String(src.lotNo || ''),
+          applications: String(src.applications || ''),
+          mw: String(src.mw || ''),
+          conjugate: String(src.conjugate || '無標記'),
+          storageZone: String(src.storageZone || '-20°C'),
+          storageDetail: String(src.storageDetail || ''),
+          quantity: Math.max(0, roundQty(src.quantity)),
+          unit,
+          minStock: Math.max(0, roundQty(src.minStock)),
+          quickSteps: String(src.quickSteps || defaultAbQuickSteps(unit)),
+          note: String(src.note || ''),
+          updatedAt: src.updatedAt || nowIso,
+          version: 1,
+          deletedAt: null,
+        };
+        antibodies.unshift(ab);
+        isSampleData = false;
+        abDirty = true;
+        pushLog('ab', {
+          id: body.logId,
+          itemId: ab.id,
+          itemName: ab.name,
+          unit: ab.unit,
+          type: 'create',
+          delta: ab.quantity,
+          beforeQty: 0,
+          afterQty: ab.quantity,
+          actor: body.actor,
+          note: body.note,
+          createdAt: body.createdAt,
+        });
+      }
+    } else if (op === 'abUpdateItem' && body.itemId && body.patch) {
+      const ab = findAb(body.itemId);
+      if (ab) {
+        const p = body.patch;
+        if (p.name !== undefined && String(p.name).trim()) ab.name = String(p.name).trim();
+        if (p.abType !== undefined) ab.abType = String(p.abType).trim() || '一抗';
+        if (p.host !== undefined) ab.host = String(p.host).trim() || 'Rabbit';
+        if (p.vendor !== undefined) ab.vendor = String(p.vendor).trim();
+        if (p.catalogNo !== undefined) ab.catalogNo = String(p.catalogNo).trim();
+        if (p.lotNo !== undefined) ab.lotNo = String(p.lotNo).trim();
+        if (p.applications !== undefined) ab.applications = String(p.applications).trim();
+        if (p.mw !== undefined) ab.mw = String(p.mw).trim();
+        if (p.conjugate !== undefined) ab.conjugate = String(p.conjugate).trim() || '無標記';
+        if (p.storageZone !== undefined) ab.storageZone = String(p.storageZone).trim() || '-20°C';
+        if (p.storageDetail !== undefined) ab.storageDetail = String(p.storageDetail).trim();
+        if (p.unit !== undefined) ab.unit = String(p.unit).trim() || 'µL';
+        if (p.minStock !== undefined) ab.minStock = Math.max(0, roundQty(p.minStock));
+        if (p.quickSteps !== undefined) ab.quickSteps = String(p.quickSteps).trim() || defaultAbQuickSteps(ab.unit);
+        if (p.note !== undefined) ab.note = String(p.note).trim();
+        ab.version = (ab.version || 1) + 1;
+        ab.updatedAt = nowIso;
+        abDirty = true;
+      }
+    } else if (op === 'abDeleteItem' && body.itemId) {
+      const idx = antibodies.findIndex((x) => x.id === body.itemId);
+      if (idx !== -1) {
+        const removed = antibodies.splice(idx, 1)[0];
+        deletedAntibodies.push({
+          id: removed.id,
+          name: removed.name,
+          deletedAt: nowIso,
+          version: (removed.version || 1) + 1,
+        });
+        abDirty = true;
+        pushLog('ab', {
           id: body.logId,
           itemId: removed.id,
           itemName: removed.name,
@@ -550,6 +847,17 @@ function doPost(e) {
       logs = Array.isArray(next.logs) ? next.logs.slice(0, MAX_LOGS) : [];
       actors = Array.isArray(next.actors) ? next.actors : [];
       deletedItems = Array.isArray(next.deletedItems) ? next.deletedItems : [];
+      if (Array.isArray(next.antibodies)) {
+        antibodies = next.antibodies;
+        abDirty = true;
+      }
+      if (Array.isArray(next.antibodyLogs)) {
+        antibodyLogs = next.antibodyLogs.slice(0, MAX_LOGS);
+        abLogsDirty = true;
+      }
+      if (Array.isArray(next.deletedAntibodies)) {
+        deletedAntibodies = next.deletedAntibodies;
+      }
       isSampleData = Boolean(next.isSampleData);
       itemsDirty = true;
       logsDirty = true;
@@ -557,8 +865,10 @@ function doPost(e) {
       return jsonResponse({ ok: false, error: 'Unsupported op: ' + op });
     }
 
-    if (itemsDirty) writeItems(itemsSheet, items);
-    if (logsDirty) writeLogs(logsSheet, logs);
+    if (itemsDirty) writeItems(sheets.itemsSheet, items);
+    if (logsDirty) writeLogs(sheets.logsSheet, logs);
+    if (abDirty) writeAntibodies(sheets.abSheet, antibodies);
+    if (abLogsDirty) writeLogs(sheets.abLogsSheet, antibodyLogs);
 
     if (opId) {
       processedOps.push(opId);
@@ -569,14 +879,15 @@ function doPost(e) {
 
     meta.actors = JSON.stringify(actors);
     meta.deletedItems = JSON.stringify(deletedItems.slice(-200));
+    meta.deletedAntibodies = JSON.stringify(deletedAntibodies.slice(-200));
     meta.isSampleData = isSampleData ? 'true' : 'false';
     meta.processedOps = JSON.stringify(processedOps);
     meta.updatedAt = nowIso;
-    writeMetaMap(metaSheet, meta);
+    writeMetaMap(sheets.metaSheet, meta);
 
     return jsonResponse({
       ok: true,
-      state: buildStateObject(itemsSheet, logsSheet, metaSheet),
+      state: buildStateObject(sheets),
       serverTime: nowIso,
     });
   } catch (err) {
@@ -622,11 +933,11 @@ function upsertTextFile(folder, filename, content, mimeType) {
 }
 
 /**
- * 每天 23:00 自動執行：產出當日庫存 CSV、流水帳 CSV 與完整 JSON 備份檔至 Google Drive 資料夾
+ * 每天 23:00 自動執行：產出當日耗材庫存 CSV、耗材流水帳 CSV、抗體清單 CSV、抗體紀錄 CSV 與完整 JSON 備份檔
  */
 function exportDailySnapshot() {
-  const { itemsSheet, logsSheet, metaSheet } = ensureSheets();
-  const state = buildStateObject(itemsSheet, logsSheet, metaSheet);
+  const sheets = ensureSheets();
+  const state = buildStateObject(sheets);
   const folder = getOrCreateBackupFolder();
   const dateStamp = Utilities.formatDate(new Date(), TIMEZONE, 'yyyy-MM-dd');
 
@@ -665,6 +976,55 @@ function exportDailySnapshot() {
     ];
   });
 
+  const abHeaders = [
+    '抗體名稱',
+    '類別',
+    '宿主物種',
+    '廠牌',
+    '貨號',
+    '批號',
+    '適用實驗／稀釋比',
+    '分子量',
+    '偶聯標記',
+    '溫層',
+    '盒位／詳細位置',
+    '剩餘量',
+    '單位',
+    '低量警戒值',
+    '快扣按鈕',
+    '狀態',
+    '備註',
+    '最後更新時間',
+  ];
+  const abRows = state.antibodies.map((ab) => {
+    const status =
+      ab.quantity <= 0
+        ? '缺貨'
+        : ab.minStock > 0 && ab.quantity <= ab.minStock
+        ? '偏低'
+        : '充足';
+    return [
+      ab.name,
+      ab.abType,
+      ab.host,
+      ab.vendor,
+      ab.catalogNo,
+      ab.lotNo,
+      ab.applications,
+      ab.mw,
+      ab.conjugate,
+      ab.storageZone,
+      ab.storageDetail,
+      ab.quantity,
+      ab.unit,
+      ab.minStock,
+      ab.quickSteps,
+      status,
+      ab.note,
+      ab.updatedAt,
+    ];
+  });
+
   const logHeaders = ['時間', '類型', '品項名稱', '異動數量', '單位', '異動前', '異動後', '操作人員', '備註'];
   const typeLabel = {
     use: '領用',
@@ -673,17 +1033,18 @@ function exportDailySnapshot() {
     create: '新增品項',
     delete: '刪除品項',
   };
-  const logRows = state.logs.map((l) => [
-    l.createdAt,
-    typeLabel[l.type] || l.type,
-    l.itemName,
-    l.delta > 0 ? '+' + l.delta : l.delta,
-    l.unit,
-    l.beforeQty,
-    l.afterQty,
-    l.actor,
-    l.note,
-  ]);
+  const mapLogs = (list) =>
+    list.map((l) => [
+      l.createdAt,
+      typeLabel[l.type] || l.type,
+      l.itemName,
+      l.delta > 0 ? '+' + l.delta : l.delta,
+      l.unit,
+      l.beforeQty,
+      l.afterQty,
+      l.actor,
+      l.note,
+    ]);
 
   upsertTextFile(
     folder,
@@ -694,7 +1055,19 @@ function exportDailySnapshot() {
   upsertTextFile(
     folder,
     dateStamp + '_LabInventory_Logs.csv',
-    buildCsvText(logHeaders, logRows),
+    buildCsvText(logHeaders, mapLogs(state.logs)),
+    MimeType.CSV
+  );
+  upsertTextFile(
+    folder,
+    dateStamp + '_Antibodies_Stock.csv',
+    buildCsvText(abHeaders, abRows),
+    MimeType.CSV
+  );
+  upsertTextFile(
+    folder,
+    dateStamp + '_Antibodies_Logs.csv',
+    buildCsvText(logHeaders, mapLogs(state.antibodyLogs)),
     MimeType.CSV
   );
   upsertTextFile(
@@ -703,7 +1076,7 @@ function exportDailySnapshot() {
     JSON.stringify(
       {
         app: 'lab-inventory',
-        schemaVersion: 1,
+        schemaVersion: 2,
         exportedAt: new Date().toISOString(),
         state,
       },
@@ -713,9 +1086,9 @@ function exportDailySnapshot() {
     'application/json'
   );
 
-  const meta = readMetaMap(metaSheet);
+  const meta = readMetaMap(sheets.metaSheet);
   meta.lastDriveBackupAt = new Date().toISOString();
-  writeMetaMap(metaSheet, meta);
+  writeMetaMap(sheets.metaSheet, meta);
 
   Logger.log(
     'Daily snapshot saved to folder "' + folder.getName() + '" for ' + dateStamp

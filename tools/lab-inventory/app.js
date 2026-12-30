@@ -1,13 +1,22 @@
 import { initPWA } from './pwa.js';
 import {
+  AB_STORAGE_ZONES,
+  AB_TYPES,
+  AB_UNITS,
   CATEGORIES,
   COMMON_UNITS,
+  CONJUGATES,
+  HOST_SPECIES,
   LOG_TYPE_META,
   STORAGE_ZONES,
   ZONE_MAP,
+  formatAbQuickStepsInput,
   formatQty,
+  getDefaultAbMinStock,
+  getDefaultAbRestockStep,
   getStockLevel,
   getStockPercent,
+  parseAbQuickSteps,
   roundQty,
 } from './data.js';
 import {
@@ -15,14 +24,19 @@ import {
   getSavedLang,
   saveLang,
   t,
+  tAbType,
   tActor,
   tCategory,
+  tConjugate,
+  tHost,
   tLogType,
   tText,
   tUnit,
   tZone,
 } from './i18n.js';
 import {
+  buildAntibodiesCSV,
+  buildAntibodyRestockSummaryText,
   buildExcelWorkbookBytes,
   buildInventoryCSV,
   buildLogsCSV,
@@ -43,18 +57,33 @@ const ui = {
   pwaReady: false,
   isPreview: false,
   cloudLoading: Boolean(initialHashCfg || (store.cloud.isConfigured() && navigator.onLine)),
+  section: 'inventory', // 'inventory' | 'antibody'
   mode: 'front', // 'front' | 'admin' | 'logs'
   lastMainMode: 'front',
+  // Supplies filters
   search: '',
   category: 'ALL',
   zone: 'ALL',
   lowOnly: false,
+  // Antibody filters
+  abSearch: '',
+  abType: 'ALL',
+  abHost: 'ALL',
+  abZone: 'ALL',
+  abLowOnly: false,
+  // Logs filters
+  logScope: 'inventory', // 'inventory' | 'antibody'
   logItem: 'ALL',
   logSearch: '',
+  // Modals & undo
   activeCheckoutItemId: null,
+  activeCheckoutScope: 'inventory',
   editingItemId: null,
   editingPrevQty: 0,
+  editingAbId: null,
+  editingAbPrevQty: 0,
   undoLogId: null,
+  undoScope: 'inventory',
   storageUnlocked: false,
 };
 
@@ -70,6 +99,8 @@ const langSelect = document.getElementById('lang-select');
 const langShort = document.getElementById('lang-short');
 const logsBtn = document.getElementById('logs-btn');
 const backupBtn = document.getElementById('backup-btn');
+const invAlertBadge = document.getElementById('inv-alert-badge');
+const abAlertBadge = document.getElementById('ab-alert-badge');
 const alertTabBadge = document.getElementById('alert-tab-badge');
 const appRoot = document.getElementById('lab-app');
 
@@ -84,6 +115,7 @@ const updateReloadBtn = document.getElementById('update-reload-btn');
 const checkoutDialog = document.getElementById('checkout-dialog');
 const checkoutForm = document.getElementById('checkout-form');
 const checkoutItemName = document.getElementById('checkout-item-name');
+const checkoutItemMeta = document.getElementById('checkout-item-meta');
 const checkoutItemStock = document.getElementById('checkout-item-stock');
 const checkoutAmount = document.getElementById('checkout-amount');
 const checkoutActor = document.getElementById('checkout-actor');
@@ -105,6 +137,29 @@ const itemMinInput = document.getElementById('item-min');
 const itemStepInput = document.getElementById('item-step');
 const itemNoteInput = document.getElementById('item-note');
 const itemError = document.getElementById('item-error');
+
+const abDialog = document.getElementById('ab-dialog');
+const abDialogTitle = document.getElementById('ab-dialog-title');
+const abForm = document.getElementById('ab-form');
+const abNameInput = document.getElementById('ab-name');
+const abTypeSelect = document.getElementById('ab-type');
+const abHostSelect = document.getElementById('ab-host');
+const abVendorInput = document.getElementById('ab-vendor');
+const abCatalogInput = document.getElementById('ab-catalog');
+const abLotInput = document.getElementById('ab-lot');
+const abMwInput = document.getElementById('ab-mw');
+const abConjugateSelect = document.getElementById('ab-conjugate');
+const abZoneSelect = document.getElementById('ab-zone');
+const abAppsInput = document.getElementById('ab-applications');
+const abLocationDetail = document.getElementById('ab-location-detail');
+const abQtyLabel = document.getElementById('ab-qty-label');
+const abQtyInput = document.getElementById('ab-qty');
+const abUnitSelect = document.getElementById('ab-unit');
+const abActorSelect = document.getElementById('ab-actor');
+const abMinInput = document.getElementById('ab-min');
+const abQuickStepsInput = document.getElementById('ab-quick-steps');
+const abNoteInput = document.getElementById('ab-note');
+const abError = document.getElementById('ab-error');
 
 const backupDialog = document.getElementById('backup-dialog');
 const storageUnlockForm = document.getElementById('storage-unlock-form');
@@ -223,46 +278,49 @@ updateReloadBtn.addEventListener('click', () => {
   pwa.applyUpdate();
 });
 
-// Populate static form selects & unit quick chips in active language
+function populateSelectWithOptions(selectEl, values, labelFn, fallbackVal) {
+  const prev = selectEl.value;
+  selectEl.textContent = '';
+  for (const val of values) {
+    const opt = document.createElement('option');
+    opt.value = val;
+    opt.textContent = labelFn(val);
+    selectEl.append(opt);
+  }
+  if (prev && values.includes(prev)) {
+    selectEl.value = prev;
+  } else if (prev && !values.includes(prev)) {
+    const customOpt = document.createElement('option');
+    customOpt.value = prev;
+    customOpt.textContent = labelFn(prev);
+    selectEl.append(customOpt);
+    selectEl.value = prev;
+  } else if (fallbackVal && values.includes(fallbackVal)) {
+    selectEl.value = fallbackVal;
+  }
+}
+
 function populateFormOptions() {
-  const prevCat = itemCategorySelect.value;
-  const prevZone = itemZoneSelect.value;
+  populateSelectWithOptions(itemCategorySelect, CATEGORIES, (v) => tCategory(ui.lang, v), CATEGORIES[0]);
+  populateSelectWithOptions(
+    itemZoneSelect,
+    STORAGE_ZONES.map((z) => z.value),
+    (v) => tZone(ui.lang, v),
+    '室溫櫃'
+  );
+  populateSelectWithOptions(itemUnitSelect, COMMON_UNITS, (v) => tUnit(ui.lang, v), '盒');
 
-  itemCategorySelect.textContent = '';
-  for (const cat of CATEGORIES) {
-    const opt = document.createElement('option');
-    opt.value = cat;
-    opt.textContent = tCategory(ui.lang, cat);
-    itemCategorySelect.append(opt);
-  }
-  if (prevCat && CATEGORIES.includes(prevCat)) itemCategorySelect.value = prevCat;
-
-  itemZoneSelect.textContent = '';
-  for (const z of STORAGE_ZONES) {
-    const opt = document.createElement('option');
-    opt.value = z.value;
-    opt.textContent = tZone(ui.lang, z.value);
-    itemZoneSelect.append(opt);
-  }
-  if (prevZone && STORAGE_ZONES.some((z) => z.value === prevZone)) itemZoneSelect.value = prevZone;
-
-  const prevUnit = itemUnitSelect.value;
-  itemUnitSelect.textContent = '';
-  for (const u of COMMON_UNITS) {
-    const opt = document.createElement('option');
-    opt.value = u;
-    opt.textContent = tUnit(ui.lang, u);
-    itemUnitSelect.append(opt);
-  }
-  if (prevUnit) {
-    if (!COMMON_UNITS.includes(prevUnit)) {
-      const customOpt = document.createElement('option');
-      customOpt.value = prevUnit;
-      customOpt.textContent = tUnit(ui.lang, prevUnit);
-      itemUnitSelect.append(customOpt);
-    }
-    itemUnitSelect.value = prevUnit;
-  }
+  // Antibody form selects
+  populateSelectWithOptions(abTypeSelect, AB_TYPES, (v) => tAbType(ui.lang, v), '一抗');
+  populateSelectWithOptions(abHostSelect, HOST_SPECIES, (v) => tHost(ui.lang, v), 'Rabbit');
+  populateSelectWithOptions(abConjugateSelect, CONJUGATES, (v) => tConjugate(ui.lang, v), '無標記');
+  populateSelectWithOptions(
+    abZoneSelect,
+    AB_STORAGE_ZONES.map((z) => z.value),
+    (v) => tZone(ui.lang, v),
+    '-20°C'
+  );
+  populateSelectWithOptions(abUnitSelect, AB_UNITS, (v) => tUnit(ui.lang, v), 'µL');
 }
 
 function applyStaticTranslations() {
@@ -295,6 +353,12 @@ function applyStaticTranslations() {
   if (itemDialog.open) {
     itemDialogTitle.textContent = ui.editingItemId ? L('itemTitleEdit') : L('itemTitleAdd');
     itemQtyLabel.textContent = ui.editingItemId
+      ? L('itemCurrentQtyLabel')
+      : L('itemInitQtyLabel');
+  }
+  if (abDialog.open) {
+    abDialogTitle.textContent = ui.editingAbId ? L('abTitleEdit') : L('abTitleAdd');
+    abQtyLabel.textContent = ui.editingAbId
       ? L('itemCurrentQtyLabel')
       : L('itemInitQtyLabel');
   }
@@ -340,7 +404,6 @@ function downloadBlob(content, filename, mimeType) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// Synchronous-first copy for reliable iOS Safari clipboard access
 function copyTextSync(text) {
   const ta = document.createElement('textarea');
   ta.value = text;
@@ -388,9 +451,10 @@ function showInfoToast(message, durationMs = 2600) {
   }, durationMs);
 }
 
-function showUndoToast(message, logId) {
+function showUndoToast(message, logId, scope = 'inventory') {
   clearTimeout(undoTimer);
   ui.undoLogId = logId;
+  ui.undoScope = scope;
   undoToastText.textContent = message;
   undoToast.hidden = false;
   undoTimer = setTimeout(() => {
@@ -463,21 +527,41 @@ function askConfirm({
   });
 }
 
-// Mode switching
-const MODE_META = {
-  front: { themeColor: '#0f766e' },
-  admin: { themeColor: '#4338ca' },
-  logs: { themeColor: '#334155' },
-};
+// Section & Mode switching
+function updateThemeColor() {
+  let color = '#0f766e';
+  if (ui.mode === 'logs') color = '#334155';
+  else if (ui.mode === 'admin') color = '#4338ca';
+  else if (ui.section === 'antibody') color = '#6d28d9';
+  themeColorMeta.setAttribute('content', color);
+}
+
+function setSection(nextSection) {
+  ui.section = nextSection === 'antibody' ? 'antibody' : 'inventory';
+  document.body.dataset.section = ui.section;
+  document.querySelectorAll('[data-section-tab]').forEach((btn) => {
+    const active = btn.dataset.sectionTab === ui.section;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+  if (ui.mode === 'logs') {
+    ui.logScope = ui.section;
+    ui.logItem = 'ALL';
+  }
+  updateThemeColor();
+  render();
+}
 
 function setMode(nextMode) {
   if (nextMode === 'front' || nextMode === 'admin') {
     ui.lastMainMode = nextMode;
+  } else if (nextMode === 'logs') {
+    ui.logScope = ui.section;
+    ui.logItem = 'ALL';
   }
   ui.mode = nextMode;
   document.body.dataset.mode = nextMode;
-  const meta = MODE_META[nextMode] || MODE_META.front;
-  themeColorMeta.setAttribute('content', meta.themeColor);
+  updateThemeColor();
 
   document.querySelectorAll('[data-mode-tab]').forEach((btn) => {
     const active = btn.dataset.modeTab === nextMode;
@@ -489,11 +573,12 @@ function setMode(nextMode) {
   render();
 }
 
-// Filtering helpers (matches both stored and translated text)
+// Filtering helpers
 function getFilteredItems(items) {
   const q = ui.search.trim().toLowerCase();
   return items.filter((item) => {
-    if (ui.category !== 'ALL' && item.category !== ui.category) return false;
+    const normalizedCat = item.category === '抗體與酵素' ? '酵素與蛋白' : item.category;
+    if (ui.category !== 'ALL' && normalizedCat !== ui.category) return false;
     if (ui.zone !== 'ALL' && item.storageZone !== ui.zone) return false;
     if (ui.lowOnly && getStockLevel(item) === 'ok') return false;
     if (q) {
@@ -522,16 +607,63 @@ function getFilteredItems(items) {
   });
 }
 
-function getLogItemFilterNames(state) {
+function getActiveHostOptions(antibodies) {
+  const present = new Set();
+  for (const ab of antibodies) {
+    if (ab.host) present.add(ab.host);
+  }
+  const ordered = HOST_SPECIES.filter((h) => present.has(h));
+  for (const h of present) {
+    if (!ordered.includes(h)) ordered.push(h);
+  }
+  return ordered;
+}
+
+function getFilteredAntibodies(antibodies) {
+  const q = ui.abSearch.trim().toLowerCase();
+  return antibodies.filter((ab) => {
+    if (ui.abType !== 'ALL' && ab.abType !== ui.abType) return false;
+    if (ui.abHost !== 'ALL' && ab.host !== ui.abHost) return false;
+    if (ui.abZone !== 'ALL' && ab.storageZone !== ui.abZone) return false;
+    if (ui.abLowOnly && getStockLevel(ab) === 'ok') return false;
+    if (q) {
+      const hay = [
+        ab.name,
+        ab.abType,
+        tAbType(ui.lang, ab.abType),
+        tAbType('en', ab.abType),
+        ab.host,
+        tHost(ui.lang, ab.host),
+        ab.vendor,
+        ab.catalogNo,
+        ab.lotNo,
+        ab.applications,
+        ab.mw,
+        ab.conjugate,
+        tConjugate(ui.lang, ab.conjugate),
+        ab.storageZone,
+        tZone(ui.lang, ab.storageZone),
+        ab.storageDetail,
+        ab.note,
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function getLogItemFilterNames(items, logs) {
   const seen = new Set();
   const names = [];
-  for (const item of state.items) {
+  for (const item of items) {
     if (item.name && !seen.has(item.name)) {
       seen.add(item.name);
       names.push(item.name);
     }
   }
-  for (const log of state.logs) {
+  for (const log of logs) {
     if (log.itemName && !seen.has(log.itemName)) {
       seen.add(log.itemName);
       names.push(log.itemName);
@@ -543,9 +675,7 @@ function getLogItemFilterNames(state) {
 function getFilteredLogs(logs) {
   const q = ui.logSearch.trim().toLowerCase();
   return logs.filter((log) => {
-    if (ui.logItem !== 'ALL' && log.itemName !== ui.logItem) {
-      return false;
-    }
+    if (ui.logItem !== 'ALL' && log.itemName !== ui.logItem) return false;
     if (q) {
       const hay = [
         log.itemName,
@@ -566,109 +696,11 @@ function getFilteredLogs(logs) {
   });
 }
 
-function getAlertCount(items) {
-  return items.filter((item) => getStockLevel(item) !== 'ok').length;
+function getAlertCount(list) {
+  return list.filter((item) => getStockLevel(item) !== 'ok').length;
 }
 
-// Shared UI components
-function buildFilterPanel(state) {
-  const alertCount = getAlertCount(state.items);
-  const panel = el('section', 'filter-panel');
-
-  const searchRow = el('div', 'search-row');
-  const searchBox = el('div', 'search-box');
-  const input = el('input', 'search-input');
-  input.type = 'search';
-  input.placeholder = L('searchPlaceholder');
-  input.value = ui.search;
-  input.addEventListener('input', () => {
-    ui.search = input.value;
-    renderListOnly();
-  });
-  searchBox.append(input);
-
-  if (ui.search) {
-    const clearBtn = el('button', 'search-clear', '✕');
-    clearBtn.type = 'button';
-    clearBtn.setAttribute('aria-label', L('clearSearchAria'));
-    clearBtn.addEventListener('click', () => {
-      ui.search = '';
-      render();
-    });
-    searchBox.append(clearBtn);
-  }
-  searchRow.append(searchBox);
-
-  const lowBtn = el(
-    'button',
-    `btn btn-soft btn-sm${alertCount > 0 ? ' has-alerts' : ''}${ui.lowOnly ? ' is-active' : ''}`,
-    L('lowFilterBtn', { count: alertCount })
-  );
-  lowBtn.type = 'button';
-  lowBtn.addEventListener('click', () => {
-    ui.lowOnly = !ui.lowOnly;
-    render();
-  });
-  searchRow.append(lowBtn);
-  panel.append(searchRow);
-
-  // Storage Zone chips
-  const zoneGroup = el('div', 'filter-group');
-  zoneGroup.append(el('span', 'filter-tag-label', L('zoneLabel')));
-  const zoneStrip = el('div', 'chip-strip');
-  const allZoneChip = el('button', `chip${ui.zone === 'ALL' ? ' is-active' : ''}`, L('all'));
-  allZoneChip.type = 'button';
-  allZoneChip.addEventListener('click', () => {
-    ui.zone = 'ALL';
-    render();
-  });
-  zoneStrip.append(allZoneChip);
-  for (const z of STORAGE_ZONES) {
-    const chip = el(
-      'button',
-      `chip${ui.zone === z.value ? ' is-active' : ''}`,
-      tZone(ui.lang, z.value)
-    );
-    chip.type = 'button';
-    chip.addEventListener('click', () => {
-      ui.zone = z.value;
-      render();
-    });
-    zoneStrip.append(chip);
-  }
-  zoneGroup.append(zoneStrip);
-  panel.append(zoneGroup);
-
-  // Category chips
-  const catGroup = el('div', 'filter-group');
-  catGroup.append(el('span', 'filter-tag-label', L('catLabel')));
-  const catStrip = el('div', 'chip-strip');
-  const allCatChip = el('button', `chip${ui.category === 'ALL' ? ' is-active' : ''}`, L('all'));
-  allCatChip.type = 'button';
-  allCatChip.addEventListener('click', () => {
-    ui.category = 'ALL';
-    render();
-  });
-  catStrip.append(allCatChip);
-  for (const cat of CATEGORIES) {
-    const chip = el(
-      'button',
-      `chip${ui.category === cat ? ' is-active' : ''}`,
-      tCategory(ui.lang, cat)
-    );
-    chip.type = 'button';
-    chip.addEventListener('click', () => {
-      ui.category = cat;
-      render();
-    });
-    catStrip.append(chip);
-  }
-  catGroup.append(catStrip);
-  panel.append(catGroup);
-
-  return panel;
-}
-
+// Actor helpers
 function requireActiveActor() {
   if (store.getState().activeActor) return true;
   showInfoToast(L('selectUserPrompt'), 2400);
@@ -676,7 +708,6 @@ function requireActiveActor() {
   if (anchor) {
     anchor.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     anchor.classList.remove('is-attention');
-    // Force reflow so rapid clicks re-trigger pulse animation
     void anchor.offsetWidth;
     anchor.classList.add('is-attention');
   }
@@ -804,6 +835,95 @@ function buildAdminActorsCard(state) {
   return card;
 }
 
+// ====== Supplies Filter & Cards ======
+function buildFilterPanel(state) {
+  const alertCount = getAlertCount(state.items);
+  const panel = el('section', 'filter-panel');
+
+  const searchRow = el('div', 'search-row');
+  const searchBox = el('div', 'search-box');
+  const input = el('input', 'search-input');
+  input.type = 'search';
+  input.placeholder = L('searchPlaceholder');
+  input.value = ui.search;
+  input.addEventListener('input', () => {
+    ui.search = input.value;
+    renderListOnly();
+  });
+  searchBox.append(input);
+
+  if (ui.search) {
+    const clearBtn = el('button', 'search-clear', '✕');
+    clearBtn.type = 'button';
+    clearBtn.setAttribute('aria-label', L('clearSearchAria'));
+    clearBtn.addEventListener('click', () => {
+      ui.search = '';
+      render();
+    });
+    searchBox.append(clearBtn);
+  }
+  searchRow.append(searchBox);
+
+  const lowBtn = el(
+    'button',
+    `btn btn-soft btn-sm${alertCount > 0 ? ' has-alerts' : ''}${ui.lowOnly ? ' is-active' : ''}`,
+    L('lowFilterBtn', { count: alertCount })
+  );
+  lowBtn.type = 'button';
+  lowBtn.addEventListener('click', () => {
+    ui.lowOnly = !ui.lowOnly;
+    render();
+  });
+  searchRow.append(lowBtn);
+  panel.append(searchRow);
+
+  const zoneGroup = el('div', 'filter-group');
+  zoneGroup.append(el('span', 'filter-tag-label', L('zoneLabel')));
+  const zoneStrip = el('div', 'chip-strip');
+  const allZoneChip = el('button', `chip${ui.zone === 'ALL' ? ' is-active' : ''}`, L('all'));
+  allZoneChip.type = 'button';
+  allZoneChip.addEventListener('click', () => {
+    ui.zone = 'ALL';
+    render();
+  });
+  zoneStrip.append(allZoneChip);
+  for (const z of STORAGE_ZONES) {
+    const chip = el('button', `chip${ui.zone === z.value ? ' is-active' : ''}`, tZone(ui.lang, z.value));
+    chip.type = 'button';
+    chip.addEventListener('click', () => {
+      ui.zone = z.value;
+      render();
+    });
+    zoneStrip.append(chip);
+  }
+  zoneGroup.append(zoneStrip);
+  panel.append(zoneGroup);
+
+  const catGroup = el('div', 'filter-group');
+  catGroup.append(el('span', 'filter-tag-label', L('catLabel')));
+  const catStrip = el('div', 'chip-strip');
+  const allCatChip = el('button', `chip${ui.category === 'ALL' ? ' is-active' : ''}`, L('all'));
+  allCatChip.type = 'button';
+  allCatChip.addEventListener('click', () => {
+    ui.category = 'ALL';
+    render();
+  });
+  catStrip.append(allCatChip);
+  for (const cat of CATEGORIES) {
+    const chip = el('button', `chip${ui.category === cat ? ' is-active' : ''}`, tCategory(ui.lang, cat));
+    chip.type = 'button';
+    chip.addEventListener('click', () => {
+      ui.category = cat;
+      render();
+    });
+    catStrip.append(chip);
+  }
+  catGroup.append(catStrip);
+  panel.append(catGroup);
+
+  return panel;
+}
+
 function buildItemCardHeader(item) {
   const level = getStockLevel(item);
   const top = el('div', 'item-top');
@@ -889,7 +1009,8 @@ function buildFrontCard(item) {
         unit: unitDisplay,
         left: formatQty(res.item.quantity),
       }),
-      res.log.id
+      res.log.id,
+      'inventory'
     );
   });
 
@@ -903,7 +1024,7 @@ function buildFrontCard(item) {
   if (locked && item.quantity > 0) customBtn.setAttribute('aria-disabled', 'true');
   customBtn.addEventListener('click', () => {
     if (!requireActiveActor()) return;
-    openCheckoutModal(item);
+    openCheckoutModal(item, 'inventory');
   });
 
   actions.append(useBtn, customBtn);
@@ -939,7 +1060,8 @@ function buildAdminCard(item) {
     }
     showUndoToast(
       L('restockedToast', { name: itemDisplayName, delta: '1', unit: unitDisplay }),
-      res.log.id
+      res.log.id,
+      'inventory'
     );
   });
 
@@ -1015,13 +1137,390 @@ function renderItemGrid(container, state) {
   }
 
   const grid = el('div', 'item-grid');
-  // Keep card order stable during rapid front-desk taps so cards never jump under the user's finger.
   for (const item of filtered) {
     grid.append(ui.mode === 'admin' ? buildAdminCard(item) : buildFrontCard(item));
   }
   container.append(grid);
 }
 
+// ====== Antibody Filter & Cards ======
+function buildAbFilterPanel(state) {
+  const alertCount = getAlertCount(state.antibodies);
+  const panel = el('section', 'filter-panel');
+
+  const searchRow = el('div', 'search-row');
+  const searchBox = el('div', 'search-box');
+  const input = el('input', 'search-input');
+  input.type = 'search';
+  input.placeholder = L('abSearchPlaceholder');
+  input.value = ui.abSearch;
+  input.addEventListener('input', () => {
+    ui.abSearch = input.value;
+    renderListOnly();
+  });
+  searchBox.append(input);
+
+  if (ui.abSearch) {
+    const clearBtn = el('button', 'search-clear', '✕');
+    clearBtn.type = 'button';
+    clearBtn.setAttribute('aria-label', L('clearSearchAria'));
+    clearBtn.addEventListener('click', () => {
+      ui.abSearch = '';
+      render();
+    });
+    searchBox.append(clearBtn);
+  }
+  searchRow.append(searchBox);
+
+  const lowBtn = el(
+    'button',
+    `btn btn-soft btn-sm${alertCount > 0 ? ' has-alerts' : ''}${ui.abLowOnly ? ' is-active' : ''}`,
+    L('lowFilterBtn', { count: alertCount })
+  );
+  lowBtn.type = 'button';
+  lowBtn.addEventListener('click', () => {
+    ui.abLowOnly = !ui.abLowOnly;
+    render();
+  });
+  searchRow.append(lowBtn);
+  panel.append(searchRow);
+
+  const zoneGroup = el('div', 'filter-group');
+  zoneGroup.append(el('span', 'filter-tag-label', L('zoneLabel')));
+  const zoneStrip = el('div', 'chip-strip');
+  const allZoneChip = el('button', `chip${ui.abZone === 'ALL' ? ' is-active' : ''}`, L('all'));
+  allZoneChip.type = 'button';
+  allZoneChip.addEventListener('click', () => {
+    ui.abZone = 'ALL';
+    render();
+  });
+  zoneStrip.append(allZoneChip);
+  for (const z of AB_STORAGE_ZONES) {
+    const chip = el('button', `chip${ui.abZone === z.value ? ' is-active' : ''}`, tZone(ui.lang, z.value));
+    chip.type = 'button';
+    chip.addEventListener('click', () => {
+      ui.abZone = z.value;
+      render();
+    });
+    zoneStrip.append(chip);
+  }
+  zoneGroup.append(zoneStrip);
+  panel.append(zoneGroup);
+
+  const typeGroup = el('div', 'filter-group');
+  typeGroup.append(el('span', 'filter-tag-label', L('abTypeLabel')));
+  const typeStrip = el('div', 'chip-strip');
+  const allTypeChip = el('button', `chip${ui.abType === 'ALL' ? ' is-active' : ''}`, L('all'));
+  allTypeChip.type = 'button';
+  allTypeChip.addEventListener('click', () => {
+    ui.abType = 'ALL';
+    render();
+  });
+  typeStrip.append(allTypeChip);
+  for (const abType of AB_TYPES) {
+    const chip = el('button', `chip${ui.abType === abType ? ' is-active' : ''}`, tAbType(ui.lang, abType));
+    chip.type = 'button';
+    chip.addEventListener('click', () => {
+      ui.abType = abType;
+      render();
+    });
+    typeStrip.append(chip);
+  }
+  typeGroup.append(typeStrip);
+  panel.append(typeGroup);
+
+  const hosts = getActiveHostOptions(state.antibodies);
+  if (hosts.length > 0) {
+    if (ui.abHost !== 'ALL' && !hosts.includes(ui.abHost)) ui.abHost = 'ALL';
+    const hostGroup = el('div', 'filter-group');
+    hostGroup.append(el('span', 'filter-tag-label', L('abHostLabel')));
+    const hostStrip = el('div', 'chip-strip');
+    const allHostChip = el('button', `chip${ui.abHost === 'ALL' ? ' is-active' : ''}`, L('all'));
+    allHostChip.type = 'button';
+    allHostChip.addEventListener('click', () => {
+      ui.abHost = 'ALL';
+      render();
+    });
+    hostStrip.append(allHostChip);
+    for (const h of hosts) {
+      const chip = el('button', `chip${ui.abHost === h ? ' is-active' : ''}`, tHost(ui.lang, h));
+      chip.type = 'button';
+      chip.addEventListener('click', () => {
+        ui.abHost = h;
+        render();
+      });
+      hostStrip.append(chip);
+    }
+    hostGroup.append(hostStrip);
+    panel.append(hostGroup);
+  }
+
+  return panel;
+}
+
+function getConjugateClass(conj) {
+  if (conj === 'HRP' || conj === 'AP' || conj === 'Biotin') return 'is-enzyme';
+  if (['AF488', 'AF555', 'AF594', 'AF647', 'FITC', 'PE', 'APC', 'Cy3', 'Cy5'].includes(conj)) {
+    return 'is-fluor';
+  }
+  return '';
+}
+
+function buildAbCardHeader(ab) {
+  const level = getStockLevel(ab);
+  const top = el('div', 'item-top');
+  const titleWrap = el('div', 'item-title-wrap');
+  titleWrap.append(el('h3', 'item-name', ab.name));
+
+  const meta = el('div', 'item-meta');
+  const typeClass = ab.abType === '二抗' ? ' is-secondary' : '';
+  meta.append(el('span', `badge badge-abtype${typeClass}`, tAbType(ui.lang, ab.abType)));
+  meta.append(el('span', 'badge badge-host', tHost(ui.lang, ab.host)));
+  if (ab.conjugate && ab.conjugate !== '無標記') {
+    meta.append(
+      el('span', `badge badge-conj ${getConjugateClass(ab.conjugate)}`, tConjugate(ui.lang, ab.conjugate))
+    );
+  }
+  if (ab.mw) {
+    meta.append(el('span', 'badge badge-mw', ab.mw));
+  }
+  const zoneMeta = ZONE_MAP[ab.storageZone] || { className: 'zone-other' };
+  meta.append(el('span', `badge ${zoneMeta.className}`, tZone(ui.lang, ab.storageZone)));
+  if (ab.storageDetail) {
+    meta.append(el('span', 'badge badge-detail', tText(ui.lang, ab.storageDetail)));
+  }
+  titleWrap.append(meta);
+
+  const sText =
+    level === 'empty' ? L('statusEmpty') : level === 'low' ? L('statusLow') : L('statusOk');
+  const pill = el('span', `stock-pill level-${level}`, `● ${sText}`);
+
+  top.append(titleWrap, pill);
+  return { top, level };
+}
+
+function buildAbSpecsBox(ab) {
+  const vendorCat = [ab.vendor, ab.catalogNo].filter(Boolean).join(' ');
+  if (!vendorCat && !ab.lotNo && !ab.applications) return null;
+
+  const box = el('div', 'ab-specs');
+  if (vendorCat || ab.lotNo) {
+    const row = el('div', 'ab-spec-row');
+    if (vendorCat) {
+      const span = el('span');
+      span.append(el('span', 'ab-spec-label', `${L('abSpecVendor')}: `), document.createTextNode(vendorCat));
+      row.append(span);
+    }
+    if (ab.lotNo) {
+      const span = el('span');
+      span.append(el('span', 'ab-spec-label', `${L('abSpecLot')}: `), document.createTextNode(ab.lotNo));
+      row.append(span);
+    }
+    box.append(row);
+  }
+  if (ab.applications) {
+    const row = el('div', 'ab-spec-row');
+    row.append(el('span', 'ab-spec-label', `${L('abSpecApp')}: `), document.createTextNode(ab.applications));
+    box.append(row);
+  }
+  return box;
+}
+
+function buildAbFrontCard(ab) {
+  const { top, level } = buildAbCardHeader(ab);
+  const unitDisplay = tUnit(ui.lang, ab.unit);
+  const card = el('article', `item-card level-${level}`);
+  card.append(top);
+
+  const specs = buildAbSpecsBox(ab);
+  if (specs) card.append(specs);
+
+  card.append(buildStockMeter(ab, level));
+  if (ab.note) card.append(el('p', 'item-note', tText(ui.lang, ab.note)));
+
+  const locked = !store.getState().activeActor;
+  if (ab.quantity <= 0) {
+    const actions = el('div', 'card-actions');
+    const outBtn = el('button', 'btn btn-primary btn-checkout', L('outOfStockBtn'));
+    outBtn.type = 'button';
+    outBtn.disabled = true;
+    const customBtn = el('button', 'btn btn-soft btn-custom', L('customBtn'));
+    customBtn.type = 'button';
+    customBtn.disabled = true;
+    actions.append(outBtn, customBtn);
+    card.append(actions);
+    return card;
+  }
+
+  const actions = el('div', 'card-actions-multi');
+  const stepGroup = el('div', 'quick-step-group');
+  const steps = parseAbQuickSteps(ab.quickSteps, ab.unit);
+
+  for (const step of steps) {
+    const btn = el(
+      'button',
+      `btn btn-primary btn-quick-step${locked ? ' is-locked' : ''}`,
+      L('abQuickDeductBtn', { step: formatQty(step), unit: unitDisplay })
+    );
+    btn.type = 'button';
+    if (locked) btn.setAttribute('aria-disabled', 'true');
+    btn.addEventListener('click', () => {
+      if (!requireActiveActor()) return;
+      const res = store.useAntibody(ab.id, step);
+      if (!res.ok) {
+        showInfoToast(errMsg(res));
+        return;
+      }
+      showUndoToast(
+        L('usedUndoToast', {
+          name: ab.name,
+          delta: formatQty(Math.abs(res.actualDelta)),
+          unit: unitDisplay,
+          left: formatQty(res.item.quantity),
+        }),
+        res.log.id,
+        'antibody'
+      );
+    });
+    stepGroup.append(btn);
+  }
+
+  const customBtn = el(
+    'button',
+    `btn btn-soft btn-custom-full${locked ? ' is-locked' : ''}`,
+    L('customBtn')
+  );
+  customBtn.type = 'button';
+  if (locked) customBtn.setAttribute('aria-disabled', 'true');
+  customBtn.addEventListener('click', () => {
+    if (!requireActiveActor()) return;
+    openCheckoutModal(ab, 'antibody');
+  });
+
+  actions.append(stepGroup, customBtn);
+  card.append(actions);
+  return card;
+}
+
+function buildAbAdminCard(ab) {
+  const { top, level } = buildAbCardHeader(ab);
+  const unitDisplay = tUnit(ui.lang, ab.unit);
+  const restockStep = getDefaultAbRestockStep(ab.unit);
+  const card = el('article', `item-card level-${level}`);
+  card.append(top);
+
+  const specs = buildAbSpecsBox(ab);
+  if (specs) card.append(specs);
+
+  card.append(buildStockMeter(ab, level));
+  if (ab.note) card.append(el('p', 'item-note', tText(ui.lang, ab.note)));
+
+  const actions = el('div', 'admin-actions-row');
+  const locked = !store.getState().activeActor;
+  const plusBtn = el(
+    'button',
+    `btn btn-admin${locked ? ' is-locked' : ''}`,
+    `+${formatQty(restockStep)} ${unitDisplay}`
+  );
+  plusBtn.type = 'button';
+  if (locked) plusBtn.setAttribute('aria-disabled', 'true');
+  plusBtn.addEventListener('click', () => {
+    if (!requireActiveActor()) return;
+    const res = store.restockAntibody(ab.id, restockStep, {
+      actor: store.getState().activeActor,
+      note: '後台快速補貨',
+    });
+    if (!res.ok) {
+      showInfoToast(errMsg(res));
+      return;
+    }
+    showUndoToast(
+      L('restockedToast', { name: ab.name, delta: formatQty(restockStep), unit: unitDisplay }),
+      res.log.id,
+      'antibody'
+    );
+  });
+
+  const editBtn = el('button', `btn btn-soft${locked ? ' is-locked' : ''}`, L('editBtn'));
+  editBtn.type = 'button';
+  if (locked) editBtn.setAttribute('aria-disabled', 'true');
+  editBtn.addEventListener('click', () => {
+    if (!requireActiveActor()) return;
+    openAbModal(ab);
+  });
+
+  const delBtn = el('button', `btn btn-danger-outline${locked ? ' is-locked' : ''}`, L('deleteBtn'));
+  delBtn.type = 'button';
+  if (locked) delBtn.setAttribute('aria-disabled', 'true');
+  delBtn.addEventListener('click', async () => {
+    if (!requireActiveActor()) return;
+    const ok = await askConfirm({
+      title: L('abConfirmDeleteTitle'),
+      message: L('abConfirmDeleteMsg', { name: ab.name }),
+      confirmText: L('confirmDeleteBtn'),
+      danger: true,
+    });
+    if (!ok) return;
+    const res = store.deleteAntibody(ab.id);
+    if (res.ok) showInfoToast(L('itemDeletedToast', { name: ab.name }));
+  });
+
+  actions.append(plusBtn, editBtn, delBtn);
+  card.append(actions);
+
+  const footer = el('div', 'admin-meta-footer');
+  footer.append(
+    el('span', '', L('abQuickStepsMeta', { steps: ab.quickSteps, unit: unitDisplay })),
+    el('span', '', L('updatedMeta', { time: formatDateTime(ab.updatedAt) }))
+  );
+  card.append(footer);
+  return card;
+}
+
+function renderAntibodyGrid(container, state) {
+  container.textContent = '';
+  const filtered = getFilteredAntibodies(state.antibodies);
+
+  if (state.antibodies.length === 0) {
+    const empty = el('div', 'empty-state');
+    empty.append(el('p', '', L('abEmpty')));
+    const addBtn = el('button', 'btn btn-admin', L('abAddFirst'));
+    addBtn.type = 'button';
+    addBtn.addEventListener('click', () => {
+      setMode('admin');
+      openAbModal(null);
+    });
+    empty.append(addBtn);
+    container.append(empty);
+    return;
+  }
+
+  if (filtered.length === 0) {
+    const empty = el('div', 'empty-state');
+    empty.append(el('p', '', L('abEmptyFiltered')));
+    const resetBtn = el('button', 'btn btn-soft btn-sm', L('resetFilter'));
+    resetBtn.type = 'button';
+    resetBtn.addEventListener('click', () => {
+      ui.abSearch = '';
+      ui.abType = 'ALL';
+      ui.abHost = 'ALL';
+      ui.abZone = 'ALL';
+      ui.abLowOnly = false;
+      render();
+    });
+    empty.append(resetBtn);
+    container.append(empty);
+    return;
+  }
+
+  const grid = el('div', 'item-grid');
+  for (const ab of filtered) {
+    grid.append(ui.mode === 'admin' ? buildAbAdminCard(ab) : buildAbFrontCard(ab));
+  }
+  container.append(grid);
+}
+
+// Banners & Action Bars
 function buildSampleBanner() {
   const banner = el('div', 'sample-banner');
   banner.append(el('span', '', L('sampleBannerText')));
@@ -1044,16 +1543,38 @@ function buildSampleBanner() {
 
 function buildAdminActionBar(state) {
   const bar = el('div', 'action-bar');
+  if (ui.section === 'antibody') {
+    const addBtn = el('button', 'btn btn-admin', L('abAddBtn'));
+    addBtn.type = 'button';
+    addBtn.addEventListener('click', () => openAbModal(null));
+
+    const alertCount = getAlertCount(state.antibodies);
+    const restockCopyBtn = el('button', 'btn btn-soft', L('abCopyRestockBtn', { count: alertCount }));
+    restockCopyBtn.type = 'button';
+    restockCopyBtn.addEventListener('click', async () => {
+      const text = buildAntibodyRestockSummaryText(state.antibodies, ui.lang);
+      const ok = await copyText(text);
+      showInfoToast(ok ? L('abCopyRestockOk') : L('copyRestockFail'));
+    });
+
+    const csvBtn = el('button', 'btn btn-soft', L('abExportCsvBtn'));
+    csvBtn.type = 'button';
+    csvBtn.addEventListener('click', () => {
+      const csv = buildAntibodiesCSV(state.antibodies, ui.lang);
+      downloadBlob(csv, `lab-antibodies-${formatDateStamp()}.csv`, 'text/csv;charset=utf-8;');
+      showInfoToast(L('abExportCsvOk'));
+    });
+
+    bar.append(addBtn, restockCopyBtn, csvBtn);
+    return bar;
+  }
+
   const addBtn = el('button', 'btn btn-admin', L('addItemBtn'));
   addBtn.type = 'button';
   addBtn.addEventListener('click', () => openItemModal(null));
 
   const alertCount = getAlertCount(state.items);
-  const restockCopyBtn = el(
-    'button',
-    'btn btn-soft',
-    L('copyRestockBtn', { count: alertCount })
-  );
+  const restockCopyBtn = el('button', 'btn btn-soft', L('copyRestockBtn', { count: alertCount }));
   restockCopyBtn.type = 'button';
   restockCopyBtn.addEventListener('click', async () => {
     const text = buildRestockSummaryText(state.items, ui.lang);
@@ -1073,9 +1594,10 @@ function buildAdminActionBar(state) {
   return bar;
 }
 
-function renderLogsList(container, state) {
+// Logs Rendering
+function renderLogsList(container, logs) {
   container.textContent = '';
-  const filtered = getFilteredLogs(state.logs);
+  const filtered = getFilteredLogs(logs);
   if (filtered.length === 0) {
     container.append(el('div', 'empty-state', L('emptyLogs')));
     return;
@@ -1116,7 +1638,6 @@ function renderLogsList(container, state) {
   container.append(list);
 }
 
-// Re-render only list content when typing in search input (keeps focus intact)
 function renderListOnly() {
   const state = store.getState();
   const listHost = document.getElementById('dynamic-list-host');
@@ -1125,7 +1646,10 @@ function renderListOnly() {
     return;
   }
   if (ui.mode === 'logs') {
-    renderLogsList(listHost, state);
+    const activeLogs = ui.logScope === 'antibody' ? state.antibodyLogs : state.logs;
+    renderLogsList(listHost, activeLogs);
+  } else if (ui.section === 'antibody') {
+    renderAntibodyGrid(listHost, state);
   } else {
     renderItemGrid(listHost, state);
   }
@@ -1133,10 +1657,16 @@ function renderListOnly() {
 
 function render() {
   const state = store.getState();
-  const alertCount = getAlertCount(state.items);
+  const invAlertCount = getAlertCount(state.items);
+  const abAlertCount = getAlertCount(state.antibodies);
+  const activeSectionAlerts = ui.section === 'antibody' ? abAlertCount : invAlertCount;
 
-  alertTabBadge.hidden = alertCount === 0;
-  alertTabBadge.textContent = String(alertCount);
+  invAlertBadge.hidden = invAlertCount === 0;
+  invAlertBadge.textContent = String(invAlertCount);
+  abAlertBadge.hidden = abAlertCount === 0;
+  abAlertBadge.textContent = String(abAlertCount);
+  alertTabBadge.hidden = activeSectionAlerts === 0;
+  alertTabBadge.textContent = String(activeSectionAlerts);
 
   appRoot.textContent = '';
 
@@ -1149,29 +1679,40 @@ function render() {
 
   if (ui.mode === 'front') {
     appRoot.append(buildFrontActorBar(state));
-    appRoot.append(buildFilterPanel(state));
+    appRoot.append(ui.section === 'antibody' ? buildAbFilterPanel(state) : buildFilterPanel(state));
     const listHost = el('section');
     listHost.id = 'dynamic-list-host';
-    renderItemGrid(listHost, state);
+    if (ui.section === 'antibody') {
+      renderAntibodyGrid(listHost, state);
+    } else {
+      renderItemGrid(listHost, state);
+    }
     appRoot.append(listHost);
     return;
   }
 
   if (ui.mode === 'admin') {
-    if (state.isSampleData) {
+    if (ui.section === 'inventory' && state.isSampleData) {
       appRoot.append(buildSampleBanner());
     }
     appRoot.append(buildAdminActionBar(state));
     appRoot.append(buildAdminActorsCard(state));
-    appRoot.append(buildFilterPanel(state));
+    appRoot.append(ui.section === 'antibody' ? buildAbFilterPanel(state) : buildFilterPanel(state));
     const listHost = el('section');
     listHost.id = 'dynamic-list-host';
-    renderItemGrid(listHost, state);
+    if (ui.section === 'antibody') {
+      renderAntibodyGrid(listHost, state);
+    } else {
+      renderItemGrid(listHost, state);
+    }
     appRoot.append(listHost);
     return;
   }
 
-  // Logs view (opened from compact corner button)
+  // Logs view
+  const activeLogs = ui.logScope === 'antibody' ? state.antibodyLogs : state.logs;
+  const activeEntities = ui.logScope === 'antibody' ? state.antibodies : state.items;
+
   const bar = el('div', 'action-bar');
   const backBtn = el(
     'button',
@@ -1180,14 +1721,49 @@ function render() {
   );
   backBtn.type = 'button';
   backBtn.addEventListener('click', () => setMode(ui.lastMainMode));
+
+  const switcher = el('div', 'logs-switcher');
+  const invLogTab = el(
+    'button',
+    `chip${ui.logScope === 'inventory' ? ' is-active' : ''}`,
+    L('logsSwitchInv')
+  );
+  invLogTab.type = 'button';
+  invLogTab.addEventListener('click', () => {
+    ui.logScope = 'inventory';
+    ui.logItem = 'ALL';
+    render();
+  });
+  const abLogTab = el(
+    'button',
+    `chip${ui.logScope === 'antibody' ? ' is-active' : ''}`,
+    L('logsSwitchAb')
+  );
+  abLogTab.type = 'button';
+  abLogTab.addEventListener('click', () => {
+    ui.logScope = 'antibody';
+    ui.logItem = 'ALL';
+    render();
+  });
+  switcher.append(invLogTab, abLogTab);
+
   const exportBtn = el('button', 'btn btn-soft btn-sm', L('exportLogsCsvBtn'));
   exportBtn.type = 'button';
   exportBtn.addEventListener('click', () => {
-    const csv = buildLogsCSV(state.logs, ui.lang);
-    downloadBlob(csv, `lab-inventory-logs-${formatDateStamp()}.csv`, 'text/csv;charset=utf-8;');
-    showInfoToast(L('exportLogsCsvOk'));
+    const csv = buildLogsCSV(activeLogs, ui.lang);
+    const fname =
+      ui.logScope === 'antibody'
+        ? `lab-antibody-logs-${formatDateStamp()}.csv`
+        : `lab-inventory-logs-${formatDateStamp()}.csv`;
+    downloadBlob(csv, fname, 'text/csv;charset=utf-8;');
+    showInfoToast(ui.logScope === 'antibody' ? L('abExportLogsCsvOk') : L('exportLogsCsvOk'));
   });
-  bar.append(backBtn, exportBtn, el('span', 'form-hint', L('logsCountHint', { count: state.logs.length })));
+  bar.append(
+    backBtn,
+    switcher,
+    exportBtn,
+    el('span', 'form-hint', L('logsCountHint', { count: activeLogs.length }))
+  );
   appRoot.append(bar);
 
   const filterPanel = el('section', 'filter-panel');
@@ -1203,7 +1779,7 @@ function render() {
   searchBox.append(logInput);
   filterPanel.append(searchBox);
 
-  const itemNames = getLogItemFilterNames(state);
+  const itemNames = getLogItemFilterNames(activeEntities, activeLogs);
   if (ui.logItem !== 'ALL' && !itemNames.includes(ui.logItem)) {
     ui.logItem = 'ALL';
   }
@@ -1219,7 +1795,7 @@ function render() {
     const chip = el(
       'button',
       `chip${ui.logItem === name ? ' is-active' : ''}`,
-      tText(ui.lang, name)
+      ui.logScope === 'antibody' ? name : tText(ui.lang, name)
     );
     chip.type = 'button';
     chip.addEventListener('click', () => {
@@ -1233,20 +1809,37 @@ function render() {
 
   const listHost = el('section');
   listHost.id = 'dynamic-list-host';
-  renderLogsList(listHost, state);
+  renderLogsList(listHost, activeLogs);
   appRoot.append(listHost);
 }
 
 // Modals
-function openCheckoutModal(item) {
+function openCheckoutModal(item, scope = 'inventory') {
   const state = store.getState();
   ui.activeCheckoutItemId = item.id;
-  checkoutItemName.textContent = tText(ui.lang, item.name);
+  ui.activeCheckoutScope = scope;
+
+  if (scope === 'antibody') {
+    checkoutItemName.textContent = item.name;
+    const metaParts = [
+      tAbType(ui.lang, item.abType),
+      tHost(ui.lang, item.host),
+      [item.vendor, item.catalogNo].filter(Boolean).join(' '),
+      item.applications,
+    ].filter(Boolean);
+    checkoutItemMeta.textContent = metaParts.join(' · ');
+    const steps = parseAbQuickSteps(item.quickSteps, item.unit);
+    checkoutAmount.value = String(steps[0] || 1);
+  } else {
+    checkoutItemName.textContent = tText(ui.lang, item.name);
+    checkoutItemMeta.textContent = '';
+    checkoutAmount.value = String(item.quickStep);
+  }
+
   checkoutItemStock.textContent = L('currentStock', {
     qty: formatQty(item.quantity),
     unit: tUnit(ui.lang, item.unit),
   });
-  checkoutAmount.value = String(item.quickStep);
   populateRequiredActorSelect(checkoutActor, state);
   checkoutNote.value = '';
   checkoutError.hidden = true;
@@ -1261,18 +1854,19 @@ function openItemModal(item) {
   populateRequiredActorSelect(itemActorSelect, state);
 
   if (item) {
+    const normalizedCat = item.category === '抗體與酵素' ? '酵素與蛋白' : item.category;
     itemDialogTitle.textContent = L('itemTitleEdit');
     itemQtyLabel.textContent = L('itemCurrentQtyLabel');
     itemNameInput.value = item.name;
-    itemCategorySelect.value = CATEGORIES.includes(item.category) ? item.category : '其他';
+    itemCategorySelect.value = CATEGORIES.includes(normalizedCat) ? normalizedCat : '其他';
     itemZoneSelect.value = STORAGE_ZONES.some((z) => z.value === item.storageZone)
       ? item.storageZone
       : '其他';
     itemLocationDetail.value = item.storageDetail;
     itemQtyInput.value = String(item.quantity);
     if (!COMMON_UNITS.includes(item.unit)) {
-      const matchedCanonical = COMMON_UNITS.find(
-        (u) => ['zh-TW', 'en', 'vi', 'id'].some((lng) => tUnit(lng, u) === item.unit)
+      const matchedCanonical = COMMON_UNITS.find((u) =>
+        ['zh-TW', 'en', 'vi', 'id'].some((lng) => tUnit(lng, u) === item.unit)
       );
       if (matchedCanonical) {
         itemUnitSelect.value = matchedCanonical;
@@ -1306,7 +1900,72 @@ function openItemModal(item) {
   openDialog(itemDialog);
 }
 
+function openAbModal(ab) {
+  const state = store.getState();
+  ui.editingAbId = ab ? ab.id : null;
+  ui.editingAbPrevQty = ab ? roundQty(ab.quantity) : 0;
+  abError.hidden = true;
+  populateRequiredActorSelect(abActorSelect, state);
+
+  if (ab) {
+    abDialogTitle.textContent = L('abTitleEdit');
+    abQtyLabel.textContent = L('itemCurrentQtyLabel');
+    abNameInput.value = ab.name;
+    abTypeSelect.value = AB_TYPES.includes(ab.abType) ? ab.abType : '一抗';
+    abHostSelect.value = HOST_SPECIES.includes(ab.host) ? ab.host : '其他';
+    abVendorInput.value = ab.vendor;
+    abCatalogInput.value = ab.catalogNo;
+    abLotInput.value = ab.lotNo;
+    abMwInput.value = ab.mw;
+    abConjugateSelect.value = CONJUGATES.includes(ab.conjugate) ? ab.conjugate : '無標記';
+    abZoneSelect.value = AB_STORAGE_ZONES.some((z) => z.value === ab.storageZone)
+      ? ab.storageZone
+      : '-20°C';
+    abAppsInput.value = ab.applications;
+    abLocationDetail.value = ab.storageDetail;
+    abQtyInput.value = String(ab.quantity);
+    abUnitSelect.value = AB_UNITS.includes(ab.unit) ? ab.unit : 'µL';
+    abMinInput.value = String(ab.minStock);
+    abQuickStepsInput.value = ab.quickSteps;
+    abNoteInput.value = ab.note;
+  } else {
+    abDialogTitle.textContent = L('abTitleAdd');
+    abQtyLabel.textContent = L('itemInitQtyLabel');
+    abNameInput.value = '';
+    abTypeSelect.value = '一抗';
+    abHostSelect.value = 'Rabbit';
+    abVendorInput.value = '';
+    abCatalogInput.value = '';
+    abLotInput.value = '';
+    abMwInput.value = '';
+    abConjugateSelect.value = '無標記';
+    abZoneSelect.value = '-20°C';
+    abAppsInput.value = '';
+    abLocationDetail.value = '';
+    abQtyInput.value = '100';
+    abUnitSelect.value = 'µL';
+    abMinInput.value = String(getDefaultAbMinStock('µL'));
+    abQuickStepsInput.value = formatAbQuickStepsInput(null, 'µL');
+    abNoteInput.value = '';
+  }
+
+  openDialog(abDialog);
+}
+
+// Smart unit defaults when adding a new antibody
+abUnitSelect.addEventListener('change', () => {
+  if (ui.editingAbId) return;
+  const u = abUnitSelect.value;
+  abMinInput.value = String(getDefaultAbMinStock(u));
+  abQuickStepsInput.value = formatAbQuickStepsInput(null, u);
+  abQtyInput.value = u === 'µL' ? '100' : '1';
+});
+
 // Event bindings
+document.querySelectorAll('[data-section-tab]').forEach((btn) => {
+  btn.addEventListener('click', () => setSection(btn.dataset.sectionTab));
+});
+
 document.querySelectorAll('[data-mode-tab]').forEach((btn) => {
   btn.addEventListener('click', () => setMode(btn.dataset.modeTab));
 });
@@ -1342,7 +2001,10 @@ document.querySelectorAll('[data-step-target]').forEach((btn) => {
 
 undoToastBtn.addEventListener('click', () => {
   if (!ui.undoLogId) return;
-  const res = store.undoLog(ui.undoLogId);
+  const res =
+    ui.undoScope === 'antibody'
+      ? store.undoAntibodyLog(ui.undoLogId)
+      : store.undoLog(ui.undoLogId);
   clearTimeout(undoTimer);
   undoToast.hidden = true;
   ui.undoLogId = null;
@@ -1368,10 +2030,17 @@ checkoutForm.addEventListener('submit', (e) => {
     return;
   }
   store.setActiveActor(actorVal);
-  const res = store.useItem(ui.activeCheckoutItemId, amount, {
-    actor: actorVal,
-    note: checkoutNote.value.trim(),
-  });
+  const scope = ui.activeCheckoutScope;
+  const res =
+    scope === 'antibody'
+      ? store.useAntibody(ui.activeCheckoutItemId, amount, {
+          actor: actorVal,
+          note: checkoutNote.value.trim(),
+        })
+      : store.useItem(ui.activeCheckoutItemId, amount, {
+          actor: actorVal,
+          note: checkoutNote.value.trim(),
+        });
   if (!res.ok) {
     checkoutError.textContent = errMsg(res);
     checkoutError.hidden = false;
@@ -1380,11 +2049,12 @@ checkoutForm.addEventListener('submit', (e) => {
   closeDialog(checkoutDialog);
   showUndoToast(
     L('usedShortToast', {
-      name: tText(ui.lang, res.item.name),
+      name: scope === 'antibody' ? res.item.name : tText(ui.lang, res.item.name),
       delta: formatQty(Math.abs(res.actualDelta)),
       unit: tUnit(ui.lang, res.item.unit),
     }),
-    res.log.id
+    res.log.id,
+    scope
   );
 });
 
@@ -1455,6 +2125,86 @@ itemForm.addEventListener('submit', (e) => {
   closeDialog(itemDialog);
   showInfoToast(
     ui.editingItemId
+      ? L('itemUpdatedToast', { name: payload.name })
+      : L('itemAddedToast', { name: payload.name })
+  );
+});
+
+abForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const nextQty = Math.max(0, roundQty(abQtyInput.value));
+  const actorVal = abActorSelect.value.trim();
+  const unit = abUnitSelect.value || 'µL';
+  const payload = {
+    name: abNameInput.value.trim(),
+    abType: abTypeSelect.value,
+    host: abHostSelect.value,
+    vendor: abVendorInput.value.trim(),
+    catalogNo: abCatalogInput.value.trim(),
+    lotNo: abLotInput.value.trim(),
+    mw: abMwInput.value.trim(),
+    conjugate: abConjugateSelect.value,
+    storageZone: abZoneSelect.value,
+    applications: abAppsInput.value.trim(),
+    storageDetail: abLocationDetail.value.trim(),
+    unit,
+    minStock: roundQty(abMinInput.value),
+    quickSteps: formatAbQuickStepsInput(abQuickStepsInput.value, unit),
+    note: abNoteInput.value.trim(),
+  };
+
+  if (!payload.name) {
+    abError.textContent = L('errMissingName');
+    abError.hidden = false;
+    return;
+  }
+
+  let res;
+  if (ui.editingAbId) {
+    const qtyChanged = nextQty !== ui.editingAbPrevQty;
+    if (qtyChanged && !actorVal) {
+      abError.textContent = L('adjustActorError');
+      abError.hidden = false;
+      return;
+    }
+    res = store.updateAntibody(ui.editingAbId, payload);
+    if (!res.ok) {
+      abError.textContent = errMsg(res);
+      abError.hidden = false;
+      return;
+    }
+    if (qtyChanged) {
+      store.setActiveActor(actorVal);
+      const qRes =
+        nextQty > ui.editingAbPrevQty
+          ? store.restockAntibody(ui.editingAbId, roundQty(nextQty - ui.editingAbPrevQty), {
+              actor: actorVal,
+              note: '',
+            })
+          : store.adjustAntibodyQuantity(ui.editingAbId, nextQty, {
+              actor: actorVal,
+              note: '',
+            });
+      if (!qRes.ok) {
+        abError.textContent = errMsg(qRes);
+        abError.hidden = false;
+        return;
+      }
+    }
+  } else {
+    payload.quantity = nextQty;
+    if (actorVal) store.setActiveActor(actorVal);
+    res = store.addAntibody(payload, { actor: actorVal });
+    if (!res.ok) {
+      abError.textContent = errMsg(res);
+      abError.hidden = false;
+      return;
+    }
+  }
+
+  closeDialog(abDialog);
+  showInfoToast(
+    ui.editingAbId
       ? L('itemUpdatedToast', { name: payload.name })
       : L('itemAddedToast', { name: payload.name })
   );
@@ -1568,7 +2318,13 @@ cloudDisconnectBtn.addEventListener('click', async () => {
 
 exportXlsxBtn.addEventListener('click', () => {
   const state = store.getState();
-  const bytes = buildExcelWorkbookBytes(state.items, state.logs, ui.lang);
+  const bytes = buildExcelWorkbookBytes(
+    state.items,
+    state.logs,
+    state.antibodies,
+    state.antibodyLogs,
+    ui.lang
+  );
   downloadBlob(
     bytes,
     `lab-inventory-${formatDateStamp()}.xlsx`,
@@ -1625,7 +2381,7 @@ clearAllBtn.addEventListener('click', async () => {
 });
 
 // Close dialogs when tapping backdrop
-for (const dlg of [checkoutDialog, itemDialog, backupDialog]) {
+for (const dlg of [checkoutDialog, itemDialog, abDialog, backupDialog]) {
   dlg.addEventListener('click', (e) => {
     if (e.target === dlg) closeDialog(dlg);
   });
@@ -1633,7 +2389,7 @@ for (const dlg of [checkoutDialog, itemDialog, backupDialog]) {
 
 // Init
 function isAnyDialogOpen() {
-  return [checkoutDialog, itemDialog, backupDialog, confirmDialog].some((d) => d.open);
+  return [checkoutDialog, itemDialog, abDialog, backupDialog, confirmDialog].some((d) => d.open);
 }
 
 applyStaticTranslations();
@@ -1645,7 +2401,6 @@ store.cloud.onSyncStatusChange(() => {
 setMode('front');
 
 // Auto-join cloud sync when opening a member share link (#sync=...)
-// Keep #sync=... in the URL so bookmarks, reloads, private browsing, and in-app browsers stay connected.
 if (initialHashCfg) {
   store.cloud.connect(initialHashCfg).then((res) => {
     ui.cloudLoading = false;
