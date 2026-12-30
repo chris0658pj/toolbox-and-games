@@ -240,6 +240,10 @@ const MESSAGES = {
     storageUnlockBtn: '解鎖',
     storageUnlockWrong: '密碼不正確',
     storageUnlockedOk: '已顯示進階選項',
+    exportXlsxBtn: '📊 匯出 Excel（.xlsx）',
+    exportXlsxOk: '已下載 Excel 檔案（含「庫存清單」與「異動流水帳」兩個工作表）。',
+    xlsxSheetStock: '庫存清單',
+    xlsxSheetLogs: '異動流水帳',
   },
   en: {
     appTitle: 'Lab Inventory',
@@ -444,6 +448,10 @@ const MESSAGES = {
     storageUnlockBtn: 'Unlock',
     storageUnlockWrong: 'Incorrect password',
     storageUnlockedOk: 'Advanced options unlocked',
+    exportXlsxBtn: '📊 Export Excel (.xlsx)',
+    exportXlsxOk: 'Excel workbook downloaded (with Inventory and Activity Logs sheets).',
+    xlsxSheetStock: 'Inventory',
+    xlsxSheetLogs: 'Activity Logs',
   },
   vi: {
     appTitle: 'Kho Phòng Thí Nghiệm',
@@ -648,6 +656,10 @@ const MESSAGES = {
     storageUnlockBtn: 'Mở khóa',
     storageUnlockWrong: 'Mật khẩu không đúng',
     storageUnlockedOk: 'Đã mở tùy chọn nâng cao',
+    exportXlsxBtn: '📊 Xuất Excel (.xlsx)',
+    exportXlsxOk: 'Đã tải tệp Excel (gồm 2 trang: Tồn kho và Nhật ký).',
+    xlsxSheetStock: 'Tồn kho',
+    xlsxSheetLogs: 'Nhật ký',
   },
   id: {
     appTitle: 'Inventaris Lab',
@@ -852,6 +864,10 @@ const MESSAGES = {
     storageUnlockBtn: 'Buka',
     storageUnlockWrong: 'Kata sandi salah',
     storageUnlockedOk: 'Opsi lanjutan ditampilkan',
+    exportXlsxBtn: '📊 Ekspor Excel (.xlsx)',
+    exportXlsxOk: 'File Excel berhasil diunduh (berisi sheet Inventaris dan Riwayat).',
+    xlsxSheetStock: 'Inventaris',
+    xlsxSheetLogs: 'Riwayat',
   },
 };
 

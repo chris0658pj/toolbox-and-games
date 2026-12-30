@@ -23,6 +23,7 @@ import {
   tZone,
 } from './i18n.js';
 import {
+  buildExcelWorkbookBytes,
   buildInventoryCSV,
   buildLogsCSV,
   buildRestockSummaryText,
@@ -122,6 +123,7 @@ const cloudCopyShareBtn = document.getElementById('cloud-copy-share-btn');
 const cloudDisconnectBtn = document.getElementById('cloud-disconnect-btn');
 const cloudSafetyNote = document.getElementById('cloud-safety-note');
 const localDangerActions = document.getElementById('local-danger-actions');
+const exportXlsxBtn = document.getElementById('export-xlsx-btn');
 const exportJsonBtn = document.getElementById('export-json-btn');
 const importJsonInput = document.getElementById('import-json-input');
 const reloadSampleBtn = document.getElementById('reload-sample-btn');
@@ -1562,6 +1564,17 @@ cloudDisconnectBtn.addEventListener('click', async () => {
   storageUnlockInput.value = '';
   updateCloudModalUI();
   backupFeedback.textContent = L('cloudDisconnectedOk');
+});
+
+exportXlsxBtn.addEventListener('click', () => {
+  const state = store.getState();
+  const bytes = buildExcelWorkbookBytes(state.items, state.logs, ui.lang);
+  downloadBlob(
+    bytes,
+    `lab-inventory-${formatDateStamp()}.xlsx`,
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
+  backupFeedback.textContent = L('exportXlsxOk');
 });
 
 exportJsonBtn.addEventListener('click', () => {
