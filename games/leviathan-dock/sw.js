@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'leviathan-dock-standalone-';
-const CACHE_NAME = `${CACHE_PREFIX}v1`;
+const CACHE_NAME = `${CACHE_PREFIX}v2`;
 
 const PRECACHE_ASSETS = [
   './',
