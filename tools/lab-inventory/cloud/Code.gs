@@ -105,9 +105,7 @@ function genId(prefix) {
   );
 }
 
-function defaultAbQuickSteps(unit) {
-  if (unit === 'mL') return '0.1, 0.5, 1';
-  if (unit === '管') return '1';
+function defaultAbQuickSteps() {
   return '1, 5, 10';
 }
 
@@ -248,7 +246,7 @@ function readAntibodies(abSheet) {
       quantity: Math.max(0, roundQty(r[12])),
       unit,
       minStock: Math.max(0, roundQty(r[14])),
-      quickSteps: String(r[15] || defaultAbQuickSteps(unit)),
+      quickSteps: defaultAbQuickSteps(),
       note: String(r[16] || ''),
       updatedAt: r[17] instanceof Date ? r[17].toISOString() : String(r[17] || new Date().toISOString()),
       version: Number(r[18]) > 0 ? Math.floor(Number(r[18])) : 1,
@@ -280,14 +278,20 @@ function writeAntibodies(abSheet, antibodies) {
       roundQty(ab.quantity),
       unit,
       Math.max(0, roundQty(ab.minStock)),
-      ab.quickSteps || defaultAbQuickSteps(unit),
+      defaultAbQuickSteps(),
       ab.note || '',
       ab.updatedAt || new Date().toISOString(),
       Number(ab.version) > 0 ? Math.floor(Number(ab.version)) : 1,
       ab.deletedAt || '',
     ]);
   }
-  abSheet.getRange(1, 1, rows.length, ANTIBODIES_HEADERS.length).setValues(rows);
+  const range = abSheet.getRange(1, 1, rows.length, ANTIBODIES_HEADERS.length);
+  if (rows.length > 1) {
+    // Prevent Google Sheets from auto-parsing strings like "1, 5, 10" or lot numbers as dates
+    abSheet.getRange(2, 6, rows.length - 1, 4).setNumberFormat('@');
+    abSheet.getRange(2, 16, rows.length - 1, 1).setNumberFormat('@');
+  }
+  range.setValues(rows);
 }
 
 function readLogs(logsSheet) {
@@ -762,7 +766,7 @@ function doPost(e) {
           quantity: Math.max(0, roundQty(src.quantity)),
           unit,
           minStock: Math.max(0, roundQty(src.minStock)),
-          quickSteps: String(src.quickSteps || defaultAbQuickSteps(unit)),
+          quickSteps: defaultAbQuickSteps(),
           note: String(src.note || ''),
           updatedAt: src.updatedAt || nowIso,
           version: 1,
@@ -802,7 +806,7 @@ function doPost(e) {
         if (p.storageDetail !== undefined) ab.storageDetail = String(p.storageDetail).trim();
         if (p.unit !== undefined) ab.unit = String(p.unit).trim() || 'µL';
         if (p.minStock !== undefined) ab.minStock = Math.max(0, roundQty(p.minStock));
-        if (p.quickSteps !== undefined) ab.quickSteps = String(p.quickSteps).trim() || defaultAbQuickSteps(ab.unit);
+        if (p.quickSteps !== undefined) ab.quickSteps = defaultAbQuickSteps();
         if (p.note !== undefined) ab.note = String(p.note).trim();
         ab.version = (ab.version || 1) + 1;
         ab.updatedAt = nowIso;

@@ -83,10 +83,11 @@ export function formatQty(value) {
   return Number.isInteger(rounded) ? String(rounded) : String(rounded);
 }
 
-export function getDefaultAbQuickSteps(unit = 'µL') {
-  if (unit === 'mL') return [0.1, 0.5, 1];
-  if (unit === '管') return [1];
-  return [1, 5, 10];
+export const FIXED_AB_QUICK_STEPS = [1, 5, 10];
+export const FIXED_AB_QUICK_STEPS_STR = '1, 5, 10';
+
+export function getDefaultAbQuickSteps() {
+  return [...FIXED_AB_QUICK_STEPS];
 }
 
 export function getDefaultAbMinStock(unit = 'µL') {
@@ -99,28 +100,12 @@ export function getDefaultAbRestockStep(unit = 'µL') {
   return unit === 'µL' ? 100 : 1;
 }
 
-export function parseAbQuickSteps(raw, unit = 'µL') {
-  const parts = Array.isArray(raw)
-    ? raw
-    : String(raw ?? '')
-        .split(/[,，、;\s/]+/)
-        .filter(Boolean);
-
-  const seen = new Set();
-  const result = [];
-  for (const part of parts) {
-    const val = roundQty(part);
-    if (val > 0 && !seen.has(val)) {
-      seen.add(val);
-      result.push(val);
-      if (result.length >= 3) break;
-    }
-  }
-  return result.length > 0 ? result : getDefaultAbQuickSteps(unit);
+export function parseAbQuickSteps() {
+  return [...FIXED_AB_QUICK_STEPS];
 }
 
-export function formatAbQuickStepsInput(raw, unit = 'µL') {
-  return parseAbQuickSteps(raw, unit).map(formatQty).join(', ');
+export function formatAbQuickStepsInput() {
+  return FIXED_AB_QUICK_STEPS_STR;
 }
 
 export function getStockLevel(item) {

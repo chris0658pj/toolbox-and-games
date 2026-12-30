@@ -160,7 +160,6 @@ const abQtyInput = document.getElementById('ab-qty');
 const abUnitSelect = document.getElementById('ab-unit');
 const abActorSelect = document.getElementById('ab-actor');
 const abMinInput = document.getElementById('ab-min');
-const abQuickStepsInput = document.getElementById('ab-quick-steps');
 const abNoteInput = document.getElementById('ab-note');
 const abError = document.getElementById('ab-error');
 
@@ -1991,7 +1990,6 @@ function openAbModal(ab) {
     abQtyInput.value = String(ab.quantity);
     abUnitSelect.value = AB_UNITS.includes(ab.unit) ? ab.unit : 'µL';
     abMinInput.value = String(ab.minStock);
-    abQuickStepsInput.value = ab.quickSteps;
     abNoteInput.value = ab.note;
   } else {
     abDialogTitle.textContent = L('abTitleAdd');
@@ -2010,7 +2008,6 @@ function openAbModal(ab) {
     abQtyInput.value = '100';
     abUnitSelect.value = 'µL';
     abMinInput.value = String(getDefaultAbMinStock('µL'));
-    abQuickStepsInput.value = formatAbQuickStepsInput(null, 'µL');
     abNoteInput.value = '';
   }
 
@@ -2022,7 +2019,6 @@ abUnitSelect.addEventListener('change', () => {
   if (ui.editingAbId) return;
   const u = abUnitSelect.value;
   abMinInput.value = String(getDefaultAbMinStock(u));
-  abQuickStepsInput.value = formatAbQuickStepsInput(null, u);
   abQtyInput.value = u === 'µL' ? '100' : '1';
 });
 
@@ -2214,7 +2210,7 @@ abForm.addEventListener('submit', (e) => {
     storageDetail: abLocationDetail.value.trim(),
     unit,
     minStock: roundQty(abMinInput.value),
-    quickSteps: formatAbQuickStepsInput(abQuickStepsInput.value, unit),
+    quickSteps: formatAbQuickStepsInput(),
     note: abNoteInput.value.trim(),
   };
 
