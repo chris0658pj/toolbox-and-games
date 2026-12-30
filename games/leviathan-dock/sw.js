@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'leviathan-dock-standalone-';
-const CACHE_NAME = `${CACHE_PREFIX}v2`;
+const CACHE_NAME = `${CACHE_PREFIX}v4`;
 
 const PRECACHE_ASSETS = [
   './',
@@ -7,6 +7,38 @@ const PRECACHE_ASSETS = [
   './manifest.webmanifest',
   './assets/void_leviathan_sprite_512.png',
   './assets/void_leviathan_portrait_512.png',
+  './assets/ext_s1_juvenile.png',
+  './assets/ext_s2_cruiser.png',
+  './assets/ext_s3_frigate.png',
+  './assets/ext_s4_carrier.png',
+  './assets/ext_s6_titan.png',
+  './assets/ext_s7_citadel.png',
+  './assets/cutaway_s1_s2.png',
+  './assets/cutaway_s3_s4.png',
+  './assets/cutaway_s5.png',
+  './assets/cutaway_s6_s7.png',
+  './assets/chamber_bio_stomach.png',
+  './assets/chamber_ore_gland.png',
+  './assets/chamber_cryo_tank.png',
+  './assets/chamber_gene_vat.png',
+  './assets/chamber_bio_capacitor.png',
+  './assets/chamber_astro_node.png',
+  './assets/chamber_resin_gland.png',
+  './assets/chamber_void_vault.png',
+  './assets/weapon_torpedo_pod.png',
+  './assets/weapon_acid_cannon.png',
+  './assets/weapon_wing_arc.png',
+  './assets/weapon_escort_hive.png',
+  './assets/weapon_gravity_maw.png',
+  './assets/weapon_nova_beam.png',
+  './assets/target_asteroid.png',
+  './assets/target_comet.png',
+  './assets/target_wreck.png',
+  './assets/target_drone.png',
+  './assets/res_biomass.png',
+  './assets/res_ore.png',
+  './assets/res_ice.png',
+  './assets/res_genes.png',
 ];
 
 self.addEventListener('install', (event) => {
