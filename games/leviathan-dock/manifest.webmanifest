@@ -1,0 +1,19 @@
+{
+  "name": "深空巨鯨・活體船塢｜LEVIATHAN BIO-DOCK",
+  "short_name": "巨鯨活體船塢",
+  "description": "活體深空母艦養成與船體改裝建設：外觀巡航與活體船艙剖面雙視角、外殼藍圖改造、永久生物武裝掛載與無盡深空航行。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#14111c",
+  "theme_color": "#14111c",
+  "icons": [
+    {
+      "src": "./assets/void_leviathan_portrait_512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

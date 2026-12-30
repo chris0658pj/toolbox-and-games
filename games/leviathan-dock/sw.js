@@ -1,7 +1,13 @@
-const CACHE_PREFIX = 'void-pet-standalone-';
+const CACHE_PREFIX = 'leviathan-dock-standalone-';
 const CACHE_NAME = `${CACHE_PREFIX}v1`;
 
-const PRECACHE_ASSETS = ['./', './index.html', './manifest.webmanifest'];
+const PRECACHE_ASSETS = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './assets/void_leviathan_sprite_512.png',
+  './assets/void_leviathan_portrait_512.png',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -30,7 +36,6 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
-
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
@@ -38,7 +43,6 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(networkFirst(request));
     return;
   }
-
   event.respondWith(staleWhileRevalidate(request));
 });
 
@@ -53,25 +57,23 @@ async function networkFirst(request) {
   } catch {
     const cached = (await cache.match(request)) || (await cache.match('./index.html'));
     if (cached) return cached;
-    throw new Error('Offline and no cached index.html');
+    throw new Error('Offline');
   }
 }
 
 async function staleWhileRevalidate(request) {
   const cache = await caches.open(CACHE_NAME);
   const cached = await cache.match(request);
-
-  const networkPromise = fetch(request)
-    .then((response) => {
-      if (response && response.status === 200 && response.type === 'basic') {
-        cache.put(request, response.clone());
+  const net = fetch(request)
+    .then((res) => {
+      if (res && res.status === 200 && res.type === 'basic') {
+        cache.put(request, res.clone());
       }
-      return response;
+      return res;
     })
     .catch(async () => {
       if (cached) return cached;
-      throw new Error('Network unavailable and no cached response found');
+      throw new Error('Offline');
     });
-
-  return cached || networkPromise;
+  return cached || net;
 }
