@@ -378,11 +378,24 @@
             <button type="button" class="btn btn-primary" id="cloud-copy-share-btn" data-i18n="cloudCopyShareBtn" hidden>
               📤 複製成員分享連結
             </button>
+            <button type="button" class="btn btn-soft" id="cloud-qr-btn" data-i18n="cloudShowQrBtn" hidden>
+              📱 顯示分享 QR Code
+            </button>
             <button type="button" class="btn btn-soft" id="export-xlsx-btn" data-i18n="exportXlsxBtn">
               📊 匯出 Excel（.xlsx）
             </button>
             <button type="button" class="btn btn-soft" id="export-json-btn" data-i18n="exportJsonBtn">
               ⬇️ 匯出完整備份（JSON）
+            </button>
+          </div>
+
+          <div class="cloud-qr-panel" id="cloud-qr-panel" hidden>
+            <div class="cloud-qr-frame">
+              <canvas id="cloud-qr-canvas" class="cloud-qr-canvas" aria-label="Share QR Code"></canvas>
+            </div>
+            <p class="cloud-qr-hint" data-i18n="cloudQrHint">手機掃碼即自動連線同步（純本機產生，不經外部網站）</p>
+            <button type="button" class="btn btn-soft btn-sm" id="cloud-qr-download-btn" data-i18n="cloudQrDownloadBtn">
+              ⬇️ 下載 QR 圖片（PNG）
             </button>
           </div>
 

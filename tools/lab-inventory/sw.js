@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'lab-inventory-standalone-';
-const CACHE_NAME = `${CACHE_PREFIX}v5`;
+const CACHE_NAME = `${CACHE_PREFIX}v6`;
 
 const PRECACHE_ASSETS = [
   './',
@@ -10,6 +10,7 @@ const PRECACHE_ASSETS = [
   './i18n.js',
   './data.js',
   './storage.js',
+  './qrcode.js',
   './pwa.js',
   './icons/icon.svg',
   './icons/antibody-icon.svg',

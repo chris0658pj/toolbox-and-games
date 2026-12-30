@@ -1,4 +1,5 @@
 import { initPWA } from './pwa.js';
+import { renderQRToCanvas } from './qrcode.js';
 import {
   AB_STORAGE_ZONES,
   AB_TYPES,
@@ -177,6 +178,10 @@ const cloudConnectBtn = document.getElementById('cloud-connect-btn');
 const cloudConnectedActions = document.getElementById('cloud-connected-actions');
 const cloudSyncNowBtn = document.getElementById('cloud-sync-now-btn');
 const cloudCopyShareBtn = document.getElementById('cloud-copy-share-btn');
+const cloudQrBtn = document.getElementById('cloud-qr-btn');
+const cloudQrPanel = document.getElementById('cloud-qr-panel');
+const cloudQrCanvas = document.getElementById('cloud-qr-canvas');
+const cloudQrDownloadBtn = document.getElementById('cloud-qr-download-btn');
 const cloudDisconnectBtn = document.getElementById('cloud-disconnect-btn');
 const cloudSafetyNote = document.getElementById('cloud-safety-note');
 const localDangerActions = document.getElementById('local-danger-actions');
@@ -238,6 +243,8 @@ function updateCloudModalUI() {
   const showAdvanced = !connected || ui.storageUnlocked;
 
   cloudCopyShareBtn.hidden = !connected;
+  cloudQrBtn.hidden = !connected;
+  if (!connected) cloudQrPanel.hidden = true;
   storageUnlockForm.hidden = !(connected && !ui.storageUnlocked);
   storageAdvancedPanel.hidden = !showAdvanced;
 
@@ -2274,6 +2281,7 @@ abForm.addEventListener('submit', (e) => {
 function openBackupModal() {
   ui.storageUnlocked = false;
   storageUnlockInput.value = '';
+  cloudQrPanel.hidden = true;
   backupFeedback.textContent = '';
   updateCloudModalUI();
   openDialog(backupDialog);
@@ -2299,6 +2307,7 @@ backupBtn.addEventListener('click', () => {
 backupDialog.addEventListener('close', () => {
   ui.storageUnlocked = false;
   storageUnlockInput.value = '';
+  cloudQrPanel.hidden = true;
 });
 
 storageUnlockForm.addEventListener('submit', (e) => {
@@ -2360,6 +2369,48 @@ cloudCopyShareBtn.addEventListener('click', async () => {
   const shareUrl = buildShareSyncUrl(window.location.href, cfg);
   const ok = await copyText(shareUrl);
   backupFeedback.textContent = ok ? L('cloudShareCopied') : L('cloudShareCopyFail');
+});
+
+cloudQrBtn.addEventListener('click', () => {
+  const cfg = store.cloud.getConfig();
+  if (!cfg) return;
+  if (!cloudQrPanel.hidden) {
+    cloudQrPanel.hidden = true;
+    return;
+  }
+  const shareUrl = buildShareSyncUrl(window.location.href, cfg);
+  renderQRToCanvas(cloudQrCanvas, shareUrl, { scale: 6, margin: 4 });
+  cloudQrPanel.hidden = false;
+});
+
+cloudQrDownloadBtn.addEventListener('click', () => {
+  const cfg = store.cloud.getConfig();
+  if (!cfg) return;
+  const shareUrl = buildShareSyncUrl(window.location.href, cfg);
+  renderQRToCanvas(cloudQrCanvas, shareUrl, { scale: 8, margin: 4 });
+  const filename = `lab-inventory-qr-${formatDateStamp()}.png`;
+  if (typeof cloudQrCanvas.toBlob === 'function') {
+    cloudQrCanvas.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      backupFeedback.textContent = L('cloudQrDownloadedOk');
+    }, 'image/png');
+  } else {
+    const link = document.createElement('a');
+    link.href = cloudQrCanvas.toDataURL('image/png');
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    backupFeedback.textContent = L('cloudQrDownloadedOk');
+  }
 });
 
 cloudDisconnectBtn.addEventListener('click', async () => {

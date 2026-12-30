@@ -176,19 +176,50 @@ export function isValidAppsScriptUrl(url) {
   }
 }
 
+const STANDARD_APPS_SCRIPT_RE = /^https:\/\/script\.google\.com\/macros\/s\/([A-Za-z0-9_-]+)\/exec$/;
+
 export function buildShareSyncUrl(baseHref, config) {
   const url = new URL(baseHref);
   url.search = '';
-  const payload = JSON.stringify({
-    e: String(config.endpoint || '').trim(),
-    k: String(config.key || '').trim(),
-  });
+  // Use the shorter /lab/ redirect path when hosted under /tools/lab-inventory/
+  if (/\/tools\/lab-inventory(\/index\.html)?\/?$/.test(url.pathname)) {
+    url.pathname = url.pathname.replace(/\/tools\/lab-inventory(\/index\.html)?\/?$/, '/lab/');
+  }
+
+  const endpoint = String(config.endpoint || '').trim();
+  const key = String(config.key || '').trim();
+  const match = endpoint.match(STANDARD_APPS_SCRIPT_RE);
+  if (match) {
+    url.hash = `s=${match[1]}.${encodeURIComponent(key)}`;
+    return url.toString();
+  }
+
+  const payload = JSON.stringify({ e: endpoint, k: key });
   url.hash = `sync=${utf8ToBase64Url(payload)}`;
   return url.toString();
 }
 
 export function parseCloudConfigFromHash(hash) {
   const raw = String(hash || '').replace(/^#/, '');
+
+  // Compact format: #s=<deploymentId>.<encodedKey>
+  if (raw.startsWith('s=')) {
+    const body = raw.slice(2);
+    const dot = body.indexOf('.');
+    if (dot <= 0) return null;
+    try {
+      const deployId = body.slice(0, dot).trim();
+      const key = decodeURIComponent(body.slice(dot + 1)).trim();
+      if (!/^[A-Za-z0-9_-]+$/.test(deployId) || !key) return null;
+      const endpoint = `https://script.google.com/macros/s/${deployId}/exec`;
+      if (!isValidAppsScriptUrl(endpoint)) return null;
+      return { endpoint, key };
+    } catch {
+      return null;
+    }
+  }
+
+  // Legacy format: #sync=<base64url(JSON)>
   if (!raw.startsWith('sync=')) return null;
   try {
     const decoded = base64UrlToUtf8(raw.slice(5));
