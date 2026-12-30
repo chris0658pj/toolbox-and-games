@@ -89,16 +89,36 @@ function normalizeAntibody(raw) {
   };
 }
 
+function syncLogNamesById(entities, rawLogs) {
+  const nameById = new Map();
+  for (const entity of entities) {
+    if (entity && entity.id && entity.name) {
+      nameById.set(entity.id, entity.name);
+    }
+  }
+  return rawLogs.map((log) => {
+    if (!log || typeof log !== 'object') return log;
+    const currentName = log.itemId ? nameById.get(log.itemId) : undefined;
+    if (currentName && log.itemName !== currentName) {
+      return { ...log, itemName: currentName };
+    }
+    return log;
+  });
+}
+
 function normalizeState(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const items = Array.isArray(raw.items) ? raw.items.map(normalizeItem).filter(Boolean) : [];
   const deletedItems = Array.isArray(raw.deletedItems) ? raw.deletedItems : [];
-  const logs = Array.isArray(raw.logs) ? raw.logs.slice(0, MAX_LOGS) : [];
+  const logs = syncLogNamesById(items, Array.isArray(raw.logs) ? raw.logs.slice(0, MAX_LOGS) : []);
   const antibodies = Array.isArray(raw.antibodies)
     ? raw.antibodies.map(normalizeAntibody).filter(Boolean)
     : [];
   const deletedAntibodies = Array.isArray(raw.deletedAntibodies) ? raw.deletedAntibodies : [];
-  const antibodyLogs = Array.isArray(raw.antibodyLogs) ? raw.antibodyLogs.slice(0, MAX_LOGS) : [];
+  const antibodyLogs = syncLogNamesById(
+    antibodies,
+    Array.isArray(raw.antibodyLogs) ? raw.antibodyLogs.slice(0, MAX_LOGS) : []
+  );
   const actors = Array.isArray(raw.actors)
     ? [...new Set(raw.actors.map((a) => String(a || '').trim()).filter(Boolean))]
     : [];
@@ -843,6 +863,11 @@ export function createInventoryStore(
 
       const cleanPatch = { name };
       item.name = name;
+      for (const log of state.logs) {
+        if (log.itemId === item.id && log.itemName !== name) {
+          log.itemName = name;
+        }
+      }
       if (patch.category !== undefined) {
         item.category = cleanPatch.category = String(patch.category).trim() || '其他';
       }
@@ -1133,6 +1158,11 @@ export function createInventoryStore(
 
       const cleanPatch = { name };
       ab.name = name;
+      for (const log of state.antibodyLogs) {
+        if (log.itemId === ab.id && log.itemName !== name) {
+          log.itemName = name;
+        }
+      }
       if (patch.abType !== undefined) ab.abType = cleanPatch.abType = String(patch.abType).trim() || '一抗';
       if (patch.host !== undefined) ab.host = cleanPatch.host = String(patch.host).trim() || 'Rabbit';
       if (patch.vendor !== undefined) ab.vendor = cleanPatch.vendor = String(patch.vendor).trim();

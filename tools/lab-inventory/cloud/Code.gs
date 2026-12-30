@@ -353,12 +353,27 @@ function safeJsonParse(str, fallback) {
   }
 }
 
+function syncLogNamesById(entities, logList) {
+  const nameById = {};
+  for (let i = 0; i < entities.length; i += 1) {
+    const e = entities[i];
+    if (e && e.id && e.name) nameById[e.id] = e.name;
+  }
+  for (let i = 0; i < logList.length; i += 1) {
+    const log = logList[i];
+    if (log && log.itemId && nameById[log.itemId] && log.itemName !== nameById[log.itemId]) {
+      log.itemName = nameById[log.itemId];
+    }
+  }
+  return logList;
+}
+
 function buildStateObject(sheets) {
   const meta = readMetaMap(sheets.metaSheet);
   const items = readItems(sheets.itemsSheet).filter((it) => !it.deletedAt);
-  const logs = readLogs(sheets.logsSheet);
+  const logs = syncLogNamesById(items, readLogs(sheets.logsSheet));
   const antibodies = readAntibodies(sheets.abSheet).filter((ab) => !ab.deletedAt);
-  const antibodyLogs = readLogs(sheets.abLogsSheet);
+  const antibodyLogs = syncLogNamesById(antibodies, readLogs(sheets.abLogsSheet));
   const actors = safeJsonParse(meta.actors, []);
   const deletedItems = safeJsonParse(meta.deletedItems, []);
   const deletedAntibodies = safeJsonParse(meta.deletedAntibodies, []);
@@ -619,7 +634,15 @@ function doPost(e) {
       const it = findItem(body.itemId);
       if (it) {
         const p = body.patch;
-        if (p.name !== undefined && String(p.name).trim()) it.name = String(p.name).trim();
+        if (p.name !== undefined && String(p.name).trim()) {
+          it.name = String(p.name).trim();
+          for (let i = 0; i < logs.length; i += 1) {
+            if (logs[i].itemId === it.id && logs[i].itemName !== it.name) {
+              logs[i].itemName = it.name;
+              logsDirty = true;
+            }
+          }
+        }
         if (p.category !== undefined) it.category = String(p.category).trim() || '其他';
         if (p.storageZone !== undefined) it.storageZone = String(p.storageZone).trim() || '室溫';
         if (p.storageDetail !== undefined) it.storageDetail = String(p.storageDetail).trim();
@@ -793,7 +816,15 @@ function doPost(e) {
       const ab = findAb(body.itemId);
       if (ab) {
         const p = body.patch;
-        if (p.name !== undefined && String(p.name).trim()) ab.name = String(p.name).trim();
+        if (p.name !== undefined && String(p.name).trim()) {
+          ab.name = String(p.name).trim();
+          for (let i = 0; i < antibodyLogs.length; i += 1) {
+            if (antibodyLogs[i].itemId === ab.id && antibodyLogs[i].itemName !== ab.name) {
+              antibodyLogs[i].itemName = ab.name;
+              abLogsDirty = true;
+            }
+          }
+        }
         if (p.abType !== undefined) ab.abType = String(p.abType).trim() || '一抗';
         if (p.host !== undefined) ab.host = String(p.host).trim() || 'Rabbit';
         if (p.vendor !== undefined) ab.vendor = String(p.vendor).trim();
