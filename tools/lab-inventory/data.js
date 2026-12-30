@@ -1,5 +1,5 @@
 export const CATEGORIES = [
-  '耗材',
+  'medium',
   '試劑',
   '酵素與蛋白',
   '塑膠器皿',
@@ -11,7 +11,7 @@ export const STORAGE_ZONES = [
   { value: '-80°C', label: '-80°C', className: 'zone-m80' },
   { value: '-20°C', label: '-20°C', className: 'zone-m20' },
   { value: '4°C', label: '4°C', className: 'zone-4c' },
-  { value: '室溫櫃', label: '室溫櫃', className: 'zone-rt' },
+  { value: '室溫', label: '室溫', className: 'zone-rt' },
   { value: '藥品櫃', label: '藥品櫃', className: 'zone-chem' },
   { value: '其他', label: '其他', className: 'zone-other' },
 ];
@@ -147,8 +147,8 @@ export function createSampleState() {
     {
       id: 'item-tip-1000',
       name: '1000 µL 濾芯 Tip',
-      category: '耗材',
-      storageZone: '室溫櫃',
+      category: '塑膠器皿',
+      storageZone: '室溫',
       storageDetail: 'A2 上層',
       quantity: 8,
       unit: '盒',
@@ -163,7 +163,7 @@ export function createSampleState() {
       id: 'item-tube-15',
       name: '1.5 mL 微量離心管',
       category: '塑膠器皿',
-      storageZone: '室溫櫃',
+      storageZone: '室溫',
       storageDetail: 'B1 抽屜',
       quantity: 12,
       unit: '包',
@@ -207,7 +207,7 @@ export function createSampleState() {
     {
       id: 'item-fbs',
       name: 'FBS 胎牛血清',
-      category: '試劑',
+      category: 'medium',
       storageZone: '-80°C',
       storageDetail: '超低溫櫃 Box 3',
       quantity: 0,
@@ -237,8 +237,8 @@ export function createSampleState() {
     {
       id: 'item-gloves-m',
       name: 'Nitrile 無粉手套 (M)',
-      category: '耗材',
-      storageZone: '室溫櫃',
+      category: '其他',
+      storageZone: '室溫',
       storageDetail: '入口置物架',
       quantity: 3,
       unit: '盒',

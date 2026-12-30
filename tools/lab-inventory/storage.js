@@ -39,11 +39,12 @@ function normalizeItem(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const name = String(raw.name || '').trim();
   if (!name) return null;
+  const rawZone = String(raw.storageZone || '室溫').trim() || '室溫';
   return {
     id: String(raw.id || generateId('item')),
     name,
     category: String(raw.category || '其他').trim() || '其他',
-    storageZone: String(raw.storageZone || '室溫櫃').trim() || '室溫櫃',
+    storageZone: rawZone === '室溫櫃' ? '室溫' : rawZone,
     storageDetail: String(raw.storageDetail || '').trim(),
     quantity: Math.max(0, roundQty(raw.quantity)),
     unit: String(raw.unit || '個').trim() || '個',
@@ -792,7 +793,7 @@ export function createInventoryStore(
         id: generateId('item'),
         name,
         category: String(payload.category || '其他').trim() || '其他',
-        storageZone: String(payload.storageZone || '室溫櫃').trim() || '室溫櫃',
+        storageZone: String(payload.storageZone || '室溫').trim() || '室溫',
         storageDetail: String(payload.storageDetail || '').trim(),
         quantity,
         unit: String(payload.unit || '個').trim() || '個',
@@ -846,7 +847,7 @@ export function createInventoryStore(
         item.category = cleanPatch.category = String(patch.category).trim() || '其他';
       }
       if (patch.storageZone !== undefined) {
-        item.storageZone = cleanPatch.storageZone = String(patch.storageZone).trim() || '室溫櫃';
+        item.storageZone = cleanPatch.storageZone = String(patch.storageZone).trim() || '室溫';
       }
       if (patch.storageDetail !== undefined) {
         item.storageDetail = cleanPatch.storageDetail = String(patch.storageDetail).trim();

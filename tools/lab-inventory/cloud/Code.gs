@@ -182,7 +182,7 @@ function readItems(itemsSheet) {
       id,
       name,
       category: String(r[2] || '其他'),
-      storageZone: String(r[3] || '室溫櫃'),
+      storageZone: String(r[3] || '室溫'),
       storageDetail: String(r[4] || ''),
       quantity: Math.max(0, roundQty(r[5])),
       unit: String(r[6] || '個'),
@@ -206,7 +206,7 @@ function writeItems(itemsSheet, items) {
       it.id,
       it.name,
       it.category || '其他',
-      it.storageZone || '室溫櫃',
+      it.storageZone || '室溫',
       it.storageDetail || '',
       roundQty(it.quantity),
       it.unit || '個',
@@ -583,7 +583,7 @@ function doPost(e) {
           id: src.id || genId('item'),
           name: String(src.name).trim(),
           category: String(src.category || '其他'),
-          storageZone: String(src.storageZone || '室溫櫃'),
+          storageZone: String(src.storageZone || '室溫'),
           storageDetail: String(src.storageDetail || ''),
           quantity: Math.max(0, roundQty(src.quantity)),
           unit: String(src.unit || '個'),
@@ -617,7 +617,7 @@ function doPost(e) {
         const p = body.patch;
         if (p.name !== undefined && String(p.name).trim()) it.name = String(p.name).trim();
         if (p.category !== undefined) it.category = String(p.category).trim() || '其他';
-        if (p.storageZone !== undefined) it.storageZone = String(p.storageZone).trim() || '室溫櫃';
+        if (p.storageZone !== undefined) it.storageZone = String(p.storageZone).trim() || '室溫';
         if (p.storageDetail !== undefined) it.storageDetail = String(p.storageDetail).trim();
         if (p.unit !== undefined) it.unit = String(p.unit).trim() || '個';
         if (p.minStock !== undefined) it.minStock = Math.max(0, roundQty(p.minStock));

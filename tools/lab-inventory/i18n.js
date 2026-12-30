@@ -240,6 +240,11 @@ const MESSAGES = {
     storageUnlockBtn: '解鎖',
     storageUnlockWrong: '密碼不正確',
     storageUnlockedOk: '已顯示進階選項',
+    actorUnlockDeleteBtn: '🔒 刪除人員',
+    actorLockDeleteBtn: '🔓 鎖定',
+    actorUnlockPlaceholder: '輸入 LAB_KEY 解鎖刪除人員',
+    actorDeleteUnlockedOk: '已解鎖刪除人員，點名單旁的 ✕ 即可移除',
+    actorUnlockNeedCloud: '需先於右上角 💾 連線雲端設定 LAB_KEY 才能解鎖刪除人員',
     exportXlsxBtn: '📊 匯出 Excel（.xlsx）',
     exportXlsxOk: '已下載 Excel 檔案（含庫存清單、流水帳、抗體清單、抗體紀錄共 4 個工作表）。',
     xlsxSheetStock: '庫存清單',
@@ -514,6 +519,11 @@ const MESSAGES = {
     storageUnlockBtn: 'Unlock',
     storageUnlockWrong: 'Incorrect password',
     storageUnlockedOk: 'Advanced options unlocked',
+    actorUnlockDeleteBtn: '🔒 Remove',
+    actorLockDeleteBtn: '🔓 Lock',
+    actorUnlockPlaceholder: 'Enter LAB_KEY to enable removing',
+    actorDeleteUnlockedOk: 'Removal unlocked. Tap ✕ next to a name to remove.',
+    actorUnlockNeedCloud: 'Connect cloud with LAB_KEY in 💾 first to unlock member removal',
     exportXlsxBtn: '📊 Export Excel (.xlsx)',
     exportXlsxOk: 'Excel workbook downloaded (4 sheets: Inventory, Logs, Antibodies, Antibody Logs).',
     xlsxSheetStock: 'Inventory',
@@ -788,6 +798,11 @@ const MESSAGES = {
     storageUnlockBtn: 'Mở khóa',
     storageUnlockWrong: 'Mật khẩu không đúng',
     storageUnlockedOk: 'Đã mở tùy chọn nâng cao',
+    actorUnlockDeleteBtn: '🔒 Xóa tên',
+    actorLockDeleteBtn: '🔓 Khóa',
+    actorUnlockPlaceholder: 'Nhập LAB_KEY để mở khóa xóa',
+    actorDeleteUnlockedOk: 'Đã mở khóa xóa. Nhấn ✕ cạnh tên để xóa.',
+    actorUnlockNeedCloud: 'Cần kết nối cloud và cài LAB_KEY ở 💾 trước để mở khóa xóa',
     exportXlsxBtn: '📊 Xuất Excel (.xlsx)',
     exportXlsxOk: 'Đã tải tệp Excel (4 trang: Tồn kho, Nhật ký, Kháng thể, Nhật ký kháng thể).',
     xlsxSheetStock: 'Tồn kho',
@@ -1062,6 +1077,11 @@ const MESSAGES = {
     storageUnlockBtn: 'Buka',
     storageUnlockWrong: 'Kata sandi salah',
     storageUnlockedOk: 'Opsi lanjutan ditampilkan',
+    actorUnlockDeleteBtn: '🔒 Hapus',
+    actorLockDeleteBtn: '🔓 Kunci',
+    actorUnlockPlaceholder: 'Masukkan LAB_KEY untuk hapus',
+    actorDeleteUnlockedOk: 'Hapus dibuka. Ketuk ✕ di sebelah nama untuk menghapus.',
+    actorUnlockNeedCloud: 'Hubungkan cloud dengan LAB_KEY di 💾 dulu untuk membuka hapus',
     exportXlsxBtn: '📊 Ekspor Excel (.xlsx)',
     exportXlsxOk: 'File Excel diunduh (4 sheet: Inventaris, Riwayat, Antibodi, Riwayat Antibodi).',
     xlsxSheetStock: 'Inventaris',
@@ -1137,6 +1157,7 @@ const MESSAGES = {
 
 const CATEGORY_MAP = {
   en: {
+    medium: 'medium',
     耗材: 'Consumables',
     試劑: 'Reagents',
     酵素與蛋白: 'Enzymes & Proteins',
@@ -1146,6 +1167,7 @@ const CATEGORY_MAP = {
     其他: 'Other',
   },
   vi: {
+    medium: 'medium',
     耗材: 'Vật tư tiêu hao',
     試劑: 'Hóa chất / Thuốc thử',
     酵素與蛋白: 'Enzyme & Protein',
@@ -1155,6 +1177,7 @@ const CATEGORY_MAP = {
     其他: 'Khác',
   },
   id: {
+    medium: 'medium',
     耗材: 'Bahan Habis Pakai',
     試劑: 'Reagen',
     酵素與蛋白: 'Enzim & Protein',
@@ -1184,9 +1207,9 @@ const CONJUGATE_MAP = {
 };
 
 const ZONE_MAP_I18N = {
-  en: { '-80°C': '-80°C', '-20°C': '-20°C', '4°C': '4°C', 室溫櫃: 'Room Temp', 藥品櫃: 'Chem Cabinet', 其他: 'Other' },
-  vi: { '-80°C': '-80°C', '-20°C': '-20°C', '4°C': '4°C', 室溫櫃: 'Nhiệt độ phòng', 藥品櫃: 'Tủ hóa chất', 其他: 'Khác' },
-  id: { '-80°C': '-80°C', '-20°C': '-20°C', '4°C': '4°C', 室溫櫃: 'Suhu Ruang', 藥品櫃: 'Lemari Bahan Kimia', 其他: 'Lainnya' },
+  en: { '-80°C': '-80°C', '-20°C': '-20°C', '4°C': '4°C', 室溫: 'Room Temp', 室溫櫃: 'Room Temp', 藥品櫃: 'Chem Cabinet', 其他: 'Other' },
+  vi: { '-80°C': '-80°C', '-20°C': '-20°C', '4°C': '4°C', 室溫: 'Nhiệt độ phòng', 室溫櫃: 'Nhiệt độ phòng', 藥品櫃: 'Tủ hóa chất', 其他: 'Khác' },
+  id: { '-80°C': '-80°C', '-20°C': '-20°C', '4°C': '4°C', 室溫: 'Suhu Ruang', 室溫櫃: 'Suhu Ruang', 藥品櫃: 'Lemari Bahan Kimia', 其他: 'Lainnya' },
 };
 
 const UNIT_MAP_I18N = {
@@ -1328,6 +1351,7 @@ export function tConjugate(lang, value) {
 }
 
 export function tZone(lang, value) {
+  if (lang === 'zh-TW' && value === '室溫櫃') return '室溫';
   return ZONE_MAP_I18N[lang]?.[value] || value;
 }
 

@@ -85,6 +85,8 @@ const ui = {
   undoLogId: null,
   undoScope: 'inventory',
   storageUnlocked: false,
+  actorsDeleteUnlocked: false,
+  showActorUnlockForm: false,
 };
 
 let undoTimer = null;
@@ -307,7 +309,7 @@ function populateFormOptions() {
     itemZoneSelect,
     STORAGE_ZONES.map((z) => z.value),
     (v) => tZone(ui.lang, v),
-    '室溫櫃'
+    '室溫'
   );
   populateSelectWithOptions(itemUnitSelect, COMMON_UNITS, (v) => tUnit(ui.lang, v), '盒');
 
@@ -556,6 +558,10 @@ function setSection(nextSection) {
 }
 
 function setMode(nextMode) {
+  if (nextMode !== 'admin') {
+    ui.actorsDeleteUnlocked = false;
+    ui.showActorUnlockForm = false;
+  }
   if (nextMode === 'front' || nextMode === 'admin') {
     ui.lastMainMode = nextMode;
   } else if (nextMode === 'logs') {
@@ -789,8 +795,61 @@ function buildAdminActorsCard(state) {
   if (needsActor && state.actors.length > 0) {
     titleGroup.append(el('span', 'actor-required-tag', L('selectUserBadge')));
   }
-  head.append(titleGroup, el('span', 'form-hint', L('actorCount', { count: state.actors.length })));
+
+  const metaRight = el('div', 'admin-actors-meta');
+  metaRight.append(el('span', 'form-hint', L('actorCount', { count: state.actors.length })));
+  if (state.actors.length > 0) {
+    const lockBtn = el(
+      'button',
+      `actor-lock-toggle${ui.actorsDeleteUnlocked ? ' is-unlocked' : ''}`,
+      ui.actorsDeleteUnlocked ? L('actorLockDeleteBtn') : L('actorUnlockDeleteBtn')
+    );
+    lockBtn.type = 'button';
+    lockBtn.addEventListener('click', () => {
+      if (ui.actorsDeleteUnlocked) {
+        ui.actorsDeleteUnlocked = false;
+        ui.showActorUnlockForm = false;
+        render();
+        return;
+      }
+      if (!store.cloud.isConfigured()) {
+        showInfoToast(L('actorUnlockNeedCloud'), 3600);
+        return;
+      }
+      ui.showActorUnlockForm = !ui.showActorUnlockForm;
+      render();
+    });
+    metaRight.append(lockBtn);
+  }
+  head.append(titleGroup, metaRight);
   card.append(head);
+
+  if (ui.showActorUnlockForm && !ui.actorsDeleteUnlocked) {
+    const unlockForm = el('form', 'actor-unlock-form');
+    const keyInput = el('input');
+    keyInput.type = 'password';
+    keyInput.autocomplete = 'off';
+    keyInput.placeholder = L('actorUnlockPlaceholder');
+    const unlockBtn = el('button', 'btn btn-soft btn-sm', L('storageUnlockBtn'));
+    unlockBtn.type = 'submit';
+    unlockForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const cfg = store.cloud.getConfig();
+      const entered = keyInput.value.trim();
+      keyInput.value = '';
+      if (cfg && cfg.key && entered && entered === cfg.key) {
+        ui.actorsDeleteUnlocked = true;
+        ui.showActorUnlockForm = false;
+        showInfoToast(L('actorDeleteUnlockedOk'));
+        render();
+      } else {
+        showInfoToast(L('storageUnlockWrong'));
+        keyInput.focus();
+      }
+    });
+    unlockForm.append(keyInput, unlockBtn);
+    card.append(unlockForm);
+  }
 
   const list = el('div', 'admin-actors-list');
   if (state.actors.length === 0) {
@@ -803,14 +862,17 @@ function buildAdminActorsCard(state) {
       const selectBtn = el('button', 'actor-select-btn', displayName);
       selectBtn.type = 'button';
       selectBtn.addEventListener('click', () => store.setActiveActor(name));
-      const removeBtn = el('button', 'chip-remove', '✕');
-      removeBtn.type = 'button';
-      removeBtn.setAttribute('aria-label', L('removeActorAria', { name: displayName }));
-      removeBtn.addEventListener('click', () => {
-        store.removeActor(name);
-        showInfoToast(L('actorRemovedToast', { name: displayName }));
-      });
-      chip.append(selectBtn, removeBtn);
+      chip.append(selectBtn);
+      if (ui.actorsDeleteUnlocked) {
+        const removeBtn = el('button', 'chip-remove', '✕');
+        removeBtn.type = 'button';
+        removeBtn.setAttribute('aria-label', L('removeActorAria', { name: displayName }));
+        removeBtn.addEventListener('click', () => {
+          store.removeActor(name);
+          showInfoToast(L('actorRemovedToast', { name: displayName }));
+        });
+        chip.append(removeBtn);
+      }
       list.append(chip);
     }
   }
@@ -1891,7 +1953,7 @@ function openItemModal(item) {
     itemQtyLabel.textContent = L('itemInitQtyLabel');
     itemNameInput.value = '';
     itemCategorySelect.value = CATEGORIES[0];
-    itemZoneSelect.value = '室溫櫃';
+    itemZoneSelect.value = '室溫';
     itemLocationDetail.value = '';
     itemQtyInput.value = '1';
     itemUnitSelect.value = '盒';
@@ -2314,6 +2376,8 @@ cloudDisconnectBtn.addEventListener('click', async () => {
   if (!ok) return;
   store.cloud.disconnect();
   ui.storageUnlocked = false;
+  ui.actorsDeleteUnlocked = false;
+  ui.showActorUnlockForm = false;
   storageUnlockInput.value = '';
   updateCloudModalUI();
   backupFeedback.textContent = L('cloudDisconnectedOk');
