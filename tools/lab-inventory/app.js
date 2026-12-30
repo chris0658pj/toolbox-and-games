@@ -91,7 +91,8 @@ let undoTimer = null;
 let infoTimer = null;
 
 // DOM refs
-const brandIcon = document.getElementById('brand-icon');
+const invSectionTab = document.getElementById('section-tab-inventory');
+const abSectionTab = document.getElementById('section-tab-antibody');
 const themeColorMeta = document.getElementById('theme-color-meta');
 const statusPill = document.getElementById('status-pill');
 const statusText = document.getElementById('status-text');
@@ -338,8 +339,10 @@ function applyStaticTranslations() {
     node.setAttribute('aria-label', L(node.dataset.i18nAria));
   });
 
-  brandIcon.alt = L('appTitle');
-  brandIcon.title = L('appTitle');
+  invSectionTab.title = L('sectionInventory');
+  invSectionTab.setAttribute('aria-label', L('sectionInventory'));
+  abSectionTab.title = L('sectionAntibody');
+  abSectionTab.setAttribute('aria-label', L('sectionAntibody'));
   langSelect.value = langMeta.code;
   langShort.textContent = langMeta.short;
   logsBtn.textContent = L('logsBtn');

@@ -25,17 +25,46 @@
 
     <div class="app-shell">
       <header class="app-header">
-        <div class="brand">
-          <img
-            class="brand-icon"
-            id="brand-icon"
-            src="./icons/icon.svg"
-            alt="實驗室庫存管家"
-            title="實驗室庫存管家"
-            width="36"
-            height="36"
-          />
-        </div>
+        <nav class="brand-switcher" role="tablist" aria-label="模組切換">
+          <button
+            class="brand-switch-btn is-active"
+            id="section-tab-inventory"
+            type="button"
+            role="tab"
+            data-section-tab="inventory"
+            aria-selected="true"
+            aria-label="耗材・試劑"
+            title="耗材・試劑"
+          >
+            <img
+              class="brand-switch-icon"
+              src="./icons/icon.svg"
+              alt=""
+              width="28"
+              height="28"
+            />
+            <span class="brand-switch-badge" id="inv-alert-badge" hidden>0</span>
+          </button>
+          <button
+            class="brand-switch-btn"
+            id="section-tab-antibody"
+            type="button"
+            role="tab"
+            data-section-tab="antibody"
+            aria-selected="false"
+            aria-label="抗體用量"
+            title="抗體用量"
+          >
+            <img
+              class="brand-switch-icon"
+              src="./icons/antibody-icon.svg"
+              alt=""
+              width="28"
+              height="28"
+            />
+            <span class="brand-switch-badge" id="ab-alert-badge" hidden>0</span>
+          </button>
+        </nav>
 
         <div class="header-actions">
           <button
@@ -75,29 +104,6 @@
           </button>
         </div>
       </header>
-
-      <nav class="section-tabs" role="tablist" aria-label="模組切換">
-        <button
-          class="section-tab is-active"
-          type="button"
-          role="tab"
-          data-section-tab="inventory"
-          aria-selected="true"
-        >
-          <span data-i18n="sectionInventory">🧪 耗材・試劑</span>
-          <span class="tab-badge" id="inv-alert-badge" hidden>0</span>
-        </button>
-        <button
-          class="section-tab"
-          type="button"
-          role="tab"
-          data-section-tab="antibody"
-          aria-selected="false"
-        >
-          <span data-i18n="sectionAntibody">🧬 抗體用量</span>
-          <span class="tab-badge" id="ab-alert-badge" hidden>0</span>
-        </button>
-      </nav>
 
       <nav class="mode-tabs" role="tablist" aria-label="功能切換">
         <button

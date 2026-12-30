@@ -12,6 +12,7 @@ const PRECACHE_ASSETS = [
   './storage.js',
   './pwa.js',
   './icons/icon.svg',
+  './icons/antibody-icon.svg',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',

@@ -127,20 +127,89 @@ textarea {
   min-width: 0;
 }
 
-.brand {
-  display: flex;
+.brand-switcher {
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  min-width: 0;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 13px;
+  background: #e2e8f0;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
-.brand-icon {
-  width: 36px;
-  height: 36px;
+.brand-switch-btn {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  padding: 0;
   border-radius: 10px;
-  flex-shrink: 0;
+  border: 2px solid transparent;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.48;
+  filter: saturate(0.5);
+  transition:
+    opacity 0.15s ease,
+    filter 0.15s ease,
+    transform 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.brand-switch-btn:hover {
+  opacity: 0.85;
+  filter: saturate(0.85);
+}
+
+.brand-switch-btn:active {
+  transform: scale(0.95);
+}
+
+.brand-switch-btn.is-active {
+  opacity: 1;
+  filter: none;
+  background: var(--surface);
+}
+
+.brand-switch-btn.is-active[data-section-tab="inventory"] {
+  border-color: #0d9488;
+  box-shadow: 0 2px 8px rgba(13, 148, 136, 0.28);
+}
+
+.brand-switch-btn.is-active[data-section-tab="antibody"] {
+  border-color: #7c3aed;
+  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.3);
+}
+
+.brand-switch-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
   display: block;
-  box-shadow: 0 2px 8px rgba(15, 118, 110, 0.22);
+  pointer-events: none;
+}
+
+.brand-switch-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 0.62rem;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
 }
 
 .header-actions {
@@ -276,44 +345,6 @@ textarea {
   .hide-xs {
     display: inline;
   }
-}
-
-/* Section Switcher (Supplies vs Antibodies) */
-.section-tabs {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  min-width: 0;
-}
-
-.section-tab {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 38px;
-  padding: 6px 10px;
-  border-radius: 12px;
-  border: 1.5px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--ink-muted);
-  font-size: 0.85rem;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-
-.section-tab.is-active[data-section-tab="inventory"] {
-  background: #f0fdfa;
-  border-color: #0d9488;
-  color: #0f766e;
-}
-
-.section-tab.is-active[data-section-tab="antibody"] {
-  background: #f5f3ff;
-  border-color: #7c3aed;
-  color: #6d28d9;
 }
 
 /* Mode tabs */
