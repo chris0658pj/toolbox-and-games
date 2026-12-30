@@ -1,0 +1,19 @@
+{
+  "name": "星艙小異獸｜VOID PET",
+  "short_name": "星艙小異獸",
+  "description": "暗黑反差萌深空異星幼獸電子雞：小屋佈置、飾品換裝、外出探險明信片與無限世代養成。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#141020",
+  "theme_color": "#141020",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
