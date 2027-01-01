@@ -23,6 +23,7 @@ import {
 const DEFAULT_PREFIX = 'lab_inventory_v1:';
 const STATE_KEY = 'state';
 const CLOUD_CONFIG_KEY = 'cloud_config';
+const DEVICE_ACTOR_KEY = 'device_actor';
 const MAX_LOGS = 500;
 const MAX_PENDING_MUTATIONS = 500;
 
@@ -239,6 +240,7 @@ export class LocalStorageAdapter {
     this.prefix = prefix;
     this.memFallback = null;
     this.memCloudConfig = null;
+    this.memDeviceActor = '';
   }
 
   load() {
@@ -287,6 +289,29 @@ export class LocalStorageAdapter {
       // ignore storage restrictions
     }
   }
+
+  loadDeviceActor() {
+    try {
+      const saved = localStorage.getItem(this.prefix + DEVICE_ACTOR_KEY);
+      return saved ? String(saved).trim() : this.memDeviceActor;
+    } catch {
+      return this.memDeviceActor;
+    }
+  }
+
+  saveDeviceActor(name) {
+    const clean = String(name || '').trim();
+    this.memDeviceActor = clean;
+    try {
+      if (clean) {
+        localStorage.setItem(this.prefix + DEVICE_ACTOR_KEY, clean);
+      } else {
+        localStorage.removeItem(this.prefix + DEVICE_ACTOR_KEY);
+      }
+    } catch {
+      // ignore storage restrictions
+    }
+  }
 }
 
 export function createInventoryStore(
@@ -315,8 +340,15 @@ export function createInventoryStore(
       adapter.save(state);
     }
   }
-  // Always require explicit user selection on each fresh page load
-  state.activeActor = '';
+  // Remember this device's last selected actor (only if still present in actors list;
+  // brand-new devices start unselected until the user picks their own name)
+  const readDeviceActor = () =>
+    typeof adapter.loadDeviceActor === 'function' ? adapter.loadDeviceActor() : '';
+  const writeDeviceActor = (name) => {
+    if (typeof adapter.saveDeviceActor === 'function') adapter.saveDeviceActor(name);
+  };
+  const rememberedActor = readDeviceActor() || state.activeActor;
+  state.activeActor = rememberedActor && state.actors.includes(rememberedActor) ? rememberedActor : '';
 
   let cloudConfig = typeof adapter.loadCloudConfig === 'function' ? adapter.loadCloudConfig() : null;
   let syncInFlight = false;
@@ -362,8 +394,8 @@ export function createInventoryStore(
   function applyRemoteState(remoteRaw) {
     const next = normalizeState(remoteRaw);
     if (!next) return false;
-    const prevActor = state.activeActor;
-    next.activeActor = prevActor && next.actors.includes(prevActor) ? prevActor : '';
+    const preferredActor = state.activeActor || readDeviceActor();
+    next.activeActor = preferredActor && next.actors.includes(preferredActor) ? preferredActor : '';
     next.pendingMutations = state.pendingMutations;
     state = next;
     adapter.save(state);
@@ -1268,6 +1300,7 @@ export function createInventoryStore(
     setActiveActor(name) {
       const clean = String(name || '').trim();
       state.activeActor = clean && state.actors.includes(clean) ? clean : '';
+      writeDeviceActor(state.activeActor);
       commit();
     },
 
@@ -1280,6 +1313,7 @@ export function createInventoryStore(
         state.actors.push(clean);
       }
       state.activeActor = clean;
+      writeDeviceActor(clean);
       commit({ op: 'addActor', name: clean });
       return { ok: true, actor: clean };
     },
@@ -1287,7 +1321,10 @@ export function createInventoryStore(
     removeActor(name) {
       const clean = String(name || '').trim();
       state.actors = state.actors.filter((a) => a !== clean);
-      if (state.activeActor === clean) state.activeActor = '';
+      if (state.activeActor === clean) {
+        state.activeActor = '';
+        writeDeviceActor('');
+      }
       commit({ op: 'removeActor', name: clean });
     },
 
@@ -1340,7 +1377,10 @@ export function createInventoryStore(
       if (!next || !Array.isArray(next.items) || !Array.isArray(next.logs)) {
         throw new Error('Corrupted backup');
       }
+      const preferredActor = state.activeActor || readDeviceActor();
       state = next;
+      state.activeActor =
+        preferredActor && state.actors.includes(preferredActor) ? preferredActor : '';
       state.pendingMutations = [];
       commit({
         op: 'replaceAll',

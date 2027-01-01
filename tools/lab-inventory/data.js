@@ -20,7 +20,7 @@ export const ZONE_MAP = Object.fromEntries(
   STORAGE_ZONES.map((z) => [z.value, z])
 );
 
-export const COMMON_UNITS = ['盒', '箱', '包', '瓶', '支', '管', '張', '片', '組', 'mL', 'L', 'g', 'mg'];
+export const COMMON_UNITS = ['盒', '箱', '包', '瓶', '支', '管', '張', '片', '組', 'µL', 'mL', 'L', 'g', 'mg'];
 
 // ====== Antibody Module Constants ======
 
